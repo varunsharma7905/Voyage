@@ -31,6 +31,15 @@ About 15 minutes, one time.
 ## 6. Publish
 Replace the files in your GitHub repo with these, commit and push. Cloudflare Pages redeploys on its own in about a minute. Open the site and sign in with the email and password from step 3.
 
+## Job-hunt upgrade (Companies pipeline, People, Apply kit)
+Do these in order, so the live app never breaks:
+1. **Supabase → SQL Editor → New query**: paste all of `supabase/jobs_upgrade.sql` and **Run**. It only adds columns and one table (`contacts`), and it is safe to run twice. The app you already have keeps working after it.
+2. Push the new app files to GitHub. Cloudflare redeploys in about a minute.
+3. **Kiran (Apply off for now):** edit the email on the line marked `CHANGE THIS` in `supabase/kiran_prefs.sql` and run it once. He can switch Apply on himself later in Companies → the sliders icon.
+4. Open Companies → the sliders icon and write one line about yourself. It is used in your emails and LinkedIn notes.
+
+Each person's job-hunt settings (roles, location, Apply switch, weekly goals) are stored separately, so Kiran's and yours never mix.
+
 ## Adding Kiran later
 Authentication → Users → Add user (auto-confirm). He signs in with his own email and gets a separate, empty space. Nobody else can see your data.
 
