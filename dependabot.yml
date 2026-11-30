@@ -1,0 +1,7 @@
+# Keeps the GitHub Action versions in the workflow above up to date (no other dependencies exist).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

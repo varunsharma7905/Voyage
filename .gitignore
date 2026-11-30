@@ -1,0 +1,36 @@
+# Secrets: none of these should ever be committed.
+# (config.js is fine to commit: it only holds the public "anon" key, which is safe by design.)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+service_role*
+supabase/.env
+supabase/.temp/
+supabase/.branches/
+
+# Local tooling and editors
+node_modules/
+.wrangler/
+.dev.vars
+.vscode/
+.idea/
+*.swp
+*.log
+npm-debug.log*
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Build output and backups
+dist/
+build/
+*.zip
+*.bak
+*.sql.bak
