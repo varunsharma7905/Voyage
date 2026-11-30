@@ -2,18 +2,18 @@
 
 const NAV = [
   ['home', 'Home', 'home'], ['study', 'Study', 'book'], ['mocks', 'Mocks', 'trend'],
-  ['vocab', 'Vocab', 'cards'], ['jobs', 'Companies', 'briefcase'], ['bucket', 'Bucket', 'star']
+  ['vocab', 'Vocab', 'cards'], ['jobs', 'Companies', 'briefcase'], ['bucket', 'Bucket', 'star'], ['together', 'Together', 'users']
 ];
 
 function renderShell() {
   $('#app').innerHTML = `
     <aside class="side">
       <div class="brand">${BRAND_MARK}<span>Voyage</span></div>
-      <nav class="nav" aria-label="Main">${NAV.map(([id, label, icon]) => `<button class="nav-btn" data-nav="${id}" data-act="navTo" data-to="${id}" title="${label}">${ico(icon, 21)}<span>${label}</span></button>`).join('')}</nav>
+      <nav class="nav" aria-label="Main">${NAV.map(([id, label, icon]) => `<button class="nav-btn" data-nav="${id}" data-act="navTo" data-to="${id}" title="${label}">${ico(icon, 21)}<span>${label}</span>${id === 'together' ? '<i class="nav-badge" data-badge="together" hidden></i>' : ''}</button>`).join('')}</nav>
       <div class="side-foot"><button class="me" data-act="openSettings" aria-label="Settings"><div class="avatar">${esc((profile.name || '?')[0].toUpperCase())}</div><div><b>${esc(profile.name)}</b><small><i class="dot" id="sync-dot"></i><span id="sync-text">${DEMO ? 'Demo mode' : 'Synced'}</span></small></div></button></div>
     </aside>
     <main><div id="view"></div></main>
-    <nav class="tabbar" aria-label="Main">${NAV.map(([id, label, icon]) => `<button class="tab-btn" data-nav="${id}" data-act="navTo" data-to="${id}">${ico(icon, 24)}<span>${label === 'Companies' ? 'Jobs' : label}</span></button>`).join('')}</nav>`;
+    <nav class="tabbar" aria-label="Main">${NAV.map(([id, label, icon]) => `<button class="tab-btn" data-nav="${id}" data-act="navTo" data-to="${id}">${ico(icon, 24)}<span>${label === 'Companies' ? 'Jobs' : label}</span>${id === 'together' ? '<i class="nav-badge" data-badge="together" hidden></i>' : ''}</button>`).join('')}</nav>`;
 }
 ACT.navTo = el => { if (location.hash === '#/' + el.dataset.to) renderView(); else location.hash = '#/' + el.dataset.to; };
 
@@ -28,10 +28,13 @@ function renderView(keepScroll) {
   else window.scrollTo(0, y);
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === ui.route));
   animateRings(); animateCounts();
+  if (AFTER[ui.route]) AFTER[ui.route]();
+  if (typeof tBadge === 'function') tBadge();
 }
 function route() {
-  const r = (location.hash.match(/^#\/(\w+)/) || [])[1];
+  const m = location.hash.match(/^#\/(\w+)(?:\/(\w+))?/) || [], r = m[1];
   ui.route = VIEWS[r] ? r : 'home';
+  if (ui.route === 'together' && ['chat', 'posts', 'meet'].includes(m[2])) ui.together.tab = m[2];
   renderView(false);
 }
 
@@ -106,6 +109,7 @@ function signOut(message) {
   ls.del('voyage.cache');
   Object.keys(D).forEach(k => { D[k] = []; });
   settings = {};
+  tStop();
   if (fc && fc.el) { fc.el.remove(); fc.el = null; document.body.style.overflow = ''; }
   showLogin(typeof message === 'string' ? message : '');
 }
@@ -119,6 +123,7 @@ function showRetry(message) {
 function start() {
   renderShell();
   if (!location.hash) location.hash = '#/home';
+  tStart();                                       // chat, posts and meetings connect in the background
   route();
 }
 let booted = false;
@@ -143,3 +148,5 @@ async function boot() {
   if (!out.handled) showRetry(out.message);
 }
 boot();
+
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* optional */ }));

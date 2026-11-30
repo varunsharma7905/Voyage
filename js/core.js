@@ -73,6 +73,7 @@ const ui = {
 const ACT = {}; // click handlers, keyed by data-act
 const INP = {}; // input handlers, keyed by data-inp
 const VIEWS = {};
+const AFTER = {}; // runs after a view has been drawn, keyed by route
 
 const JOB_STATUS = ['Saved', 'Tailored', 'Applied', 'Referral asked', 'Interview', 'Offer', 'Closed'];
 const JOB_CATEGORY = ['CA / advisory', 'Wealth / broking', 'Corporate finance (tech)', 'Finance ops / KPO', 'Fintech', 'Bank / NBFC', 'Other'];
