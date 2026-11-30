@@ -1,9 +1,8 @@
-// Minimal offline support: remember the app shell and images, always try the network first.
-const CACHE = 'goa-trip-v1'
+// Voyage: tiny offline shell. Pages and scripts are always fetched fresh first; the saved copy is only a fallback when offline.
+// Your data is never stored here (it comes from Supabase on another domain, which this file ignores).
+const CACHE = 'voyage-shell-v1'
 
-self.addEventListener('install', (e) => {
-  self.skipWaiting()
-})
+self.addEventListener('install', () => { self.skipWaiting() })
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -15,19 +14,17 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
-  // Never touch live data or map traffic; the app handles those itself.
-  if (/firestore|googleapis|gstatic|nominatim|osrm|cartocdn|openstreetmap/.test(url.hostname)) return
-  if (url.origin !== location.origin && req.destination !== 'image') return
+  if (url.origin !== location.origin) return          // Supabase, Google Meet and everything else go straight to the network
 
   e.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && (res.ok || res.type === 'opaque')) {
+        if (res && res.ok) {
           const copy = res.clone()
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {})
         }
         return res
       })
-      .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./') : Response.error())))
+      .catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
   )
 })

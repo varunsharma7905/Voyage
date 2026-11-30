@@ -1,0 +1,4 @@
+# Setup files live in GitHub for you, but there is no reason to publish them on the website.
+/supabase/*  /  302
+/SETUP.md    /  302
+/README.md   /  302
