@@ -1,0 +1,14 @@
+# Voyage
+
+A quiet personal tracker for MBA CET prep: study progress, mocks, vocabulary (flashcards), companies and jobs, a bucket list, and a shared space (chat, posts, Google Meet links) with a friend.
+
+Plain HTML, CSS and JavaScript with no build step. Data lives in Supabase (Postgres, with row-level security). Hosted on Cloudflare Pages.
+
+**Setup:** see [SETUP.md](SETUP.md).
+
+## Security in one minute
+- `config.js` holds the Supabase **anon** key. It is public by design and only works for people who are signed in; every table is locked by row-level security. Never put the `service_role` key anywhere in this repo.
+- Sign-ups are switched off in Supabase, so only people you add can log in.
+- `_headers` sets a strict Content-Security-Policy and other browser protections on Cloudflare Pages.
+- Chat is private to the two people in it. Posts and meetings are shared between everyone who has a login.
+- `.github/workflows/keep-supabase-awake.yml` stops the free Supabase project from pausing.
