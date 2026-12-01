@@ -26,7 +26,8 @@ function renderView(keepScroll) {
   $$('#view .page > *').forEach((e, i) => e.style.setProperty('--i', Math.min(i, 10)));
   if (!keepScroll) { void view.offsetWidth; view.classList.add('view-in'); window.scrollTo(0, 0); }
   else window.scrollTo(0, y);
-  $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === ui.route));
+  const navKey = ui.route === 'exam' || ui.route === 'result' ? 'mocks' : ui.route;
+  $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === navKey));
   animateRings(); animateCounts();
   if (AFTER[ui.route]) AFTER[ui.route]();
   if (typeof tBadge === 'function') tBadge();
@@ -34,6 +35,9 @@ function renderView(keepScroll) {
 function route() {
   const m = location.hash.match(/^#\/(\w+)(?:\/(\w+))?/) || [], r = m[1];
   ui.route = VIEWS[r] ? r : 'home';
+  ui.arg = m[2] || '';
+  if (typeof xLeave === 'function' && ui.route !== 'exam') xLeave();
+  if (typeof xSyncMode === 'function') xSyncMode();
   if (ui.route === 'together' && ['chat', 'posts', 'meet'].includes(m[2])) ui.together.tab = m[2];
   renderView(false);
 }
@@ -110,6 +114,8 @@ function signOut(message) {
   Object.keys(D).forEach(k => { D[k] = []; });
   settings = {};
   tStop();
+  if (typeof xLeave === 'function') xLeave();
+  if (typeof XL !== 'undefined') Object.assign(XL, { loaded: false, exams: [], attempts: [], error: '', at: 0 });
   if (fc && fc.el) { fc.el.remove(); fc.el = null; document.body.style.overflow = ''; }
   showLogin(typeof message === 'string' ? message : '');
 }

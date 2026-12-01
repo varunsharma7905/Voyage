@@ -122,7 +122,6 @@ async function sbAll(path) {                      // reads every row, 1000 at a 
 //        ref = id of another row (null when empty)
 const SB_MAP = {
   vocab: { table: 'vocab', f: [['word', 'word'], ['meaning', 'meaning'], ['synonyms', 'synonyms'], ['ex1', 'example1'], ['ex2', 'example2'], ['status', 'status'], ['date', 'added_on', 'date0'], ['box', 'box', 'num0'], ['next', 'next_review', 'date']] },
-  mocks: { table: 'mocks', f: [['name', 'name'], ['date', 'taken_on', 'date0'], ['score', 'score', 'num0'], ['outOf', 'out_of', 'num0'], ['quant', 'quant', 'num'], ['lr', 'lr', 'num'], ['verbal', 'verbal', 'num'], ['ar', 'ar', 'num'], ['minutes', 'minutes', 'num'], ['notes', 'notes']] },
   jobs: { table: 'companies', f: [['company', 'company'], ['title', 'title'], ['field', 'field'], ['location', 'location'], ['link', 'link'], ['description', 'description'], ['status', 'status'], ['added', 'added_on', 'date0'],
     ['category', 'category'], ['fit', 'fit', 'num'], ['commute', 'commute'], ['source', 'source'], ['applyEmail', 'apply_email'], ['deadline', 'deadline', 'date'],
     ['resume', 'resume_version'], ['coverNote', 'cover_note'], ['appliedOn', 'applied_on', 'date'], ['followUp', 'follow_up_on', 'date']] },
@@ -192,7 +191,6 @@ async function sbLoad() {
     subjects: 'subjects?select=id,name&order=id.asc',
     chapters: 'chapters?select=*&order=id.asc',
     vocab: 'vocab?select=*&order=id.asc',
-    mocks: 'mocks?select=*&order=id.asc',
     jobs: 'companies?select=*&order=id.asc',
     contacts: 'contacts?select=*&order=id.asc',
     bucket: 'bucket_items?select=*&order=id.asc',

@@ -1,4 +1,4 @@
-/* Voyage — study tracker (with priorities and subjects) + mocks */
+/* Voyage — study tracker (with priorities and subjects) */
 
 /* ---------------- Study ---------------- */
 VIEWS.study = function () {
@@ -221,74 +221,3 @@ function smoothPath(p) {
   }
   return d;
 }
-function mockChart(m) {
-  if (!m.rows.length) return '';
-  const W = 640, H = 230, P = { l: 38, r: 18, t: 18, b: 30 };
-  const vals = m.rows.map(m.pct);
-  let lo = Math.floor((Math.min(...vals) - 8) / 10) * 10, hi = Math.ceil((Math.max(...vals) + 8) / 10) * 10;
-  lo = Math.max(0, lo); hi = Math.min(100, Math.max(hi, lo + 20));
-  const X = i => P.l + (m.rows.length === 1 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (m.rows.length - 1));
-  const Y = v => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
-  const pts = m.rows.map((r, i) => ({ x: X(i), y: Y(vals[i]), r, v: vals[i] }));
-  const ticks = [lo, lo + (hi - lo) / 2, hi];
-  const line = smoothPath(pts);
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mock scores over time">
-    <defs><linearGradient id="areaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
-    ${ticks.map(t => `<line class="grid-line" x1="${P.l}" x2="${W - P.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${Math.round(t)}%</text>`).join('')}
-    ${pts.length > 1 ? `<path class="area" d="${line} L${pts[pts.length - 1].x},${H - P.b} L${pts[0].x},${H - P.b} Z"/><path class="line" pathLength="1" d="${line}"/>` : ''}
-    ${pts.map(p => `<circle class="pt" cx="${p.x}" cy="${p.y}" r="5"><title>${esc(p.r.name)} · ${p.r.score}/${p.r.outOf} (${Math.round(p.v)}%)</title></circle>`).join('')}
-    ${pts.map((p, i) => (pts.length <= 8 || i % Math.ceil(pts.length / 8) === 0) ? `<text x="${p.x}" y="${H - 8}" text-anchor="middle">${fmt(p.r.date)}</text>` : '').join('')}
-  </svg>`;
-}
-const SECTION_TAGS = [['quant', 'Quant'], ['lr', 'LR'], ['verbal', 'Verbal'], ['ar', 'AR']];
-VIEWS.mocks = function () {
-  const m = mockStats();
-  const stat = (label, val, sub) => `<div class="card kpi"><p class="kpi-label">${label}</p><p class="kpi-value">${val}</p><p class="kpi-sub">${sub}</p></div>`;
-  const list = m.rows.slice().reverse();
-  const trend = m.rows.length > 1 ? Math.round(m.pct(m.rows[m.rows.length - 1]) - m.pct(m.rows[m.rows.length - 2])) : null;
-  return `<div class="page">
-    <header class="page-head"><div><p class="eyebrow">Practice tests</p><h1 class="display">Mocks</h1></div>
-      <div class="head-actions"><button class="btn primary" data-act="addMock">${ico('plus', 18)}Log a mock</button></div></header>
-    ${m.taken ? `<section class="grid g4">
-      ${stat('Taken', `<span data-count="${m.taken}">0</span>`, m.last ? 'Last on ' + fmt(m.last.date) : '')}
-      ${stat('Latest', `<span data-count="${Math.round(m.pct(m.last))}">0</span>%`, trend == null ? `${m.last.score}/${m.last.outOf}` : `${trend >= 0 ? '+' : ''}${trend} pts vs previous`)}
-      ${stat('Best', `<span data-count="${Math.round(m.pct(m.best))}">0</span>%`, `${m.best.score}/${m.best.outOf} · ${esc(m.best.name)}`)}
-      ${stat('Average', `<span data-count="${Math.round(m.avg)}">0</span>%`, 'across all mocks')}
-    </section>
-    <section class="card"><p class="kpi-label" style="margin-bottom:12px">Score trend</p>${mockChart(m)}</section>
-    <section><h2 class="section-title">History</h2><div class="card list">${list.map(r => `<button class="row mock-row" data-act="editMock" data-id="${r.id}">
-      <span class="row-main"><span class="row-title" style="font-weight:600">${esc(r.name)}</span><span class="row-sub">${fmt(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}${r.minutes ? ` · ${r.minutes} min` : ''}</span>
-      <span class="tags">${SECTION_TAGS.filter(([k]) => r[k] !== '' && r[k] != null).map(([k, l]) => `<span class="tag">${l} ${r[k]}</span>`).join('')}</span>${r.notes ? `<span class="row-sub" style="margin-top:8px">${esc(r.notes)}</span>` : ''}</span>
-      <span class="mock-score">${r.score}<small>of ${r.outOf}</small></span></button>`).join('')}</div></section>`
-      : `<section class="card">${empty('trend', 'No mocks yet', 'Log your first mock to see scores and a trend line here.', `<button class="btn primary" data-act="addMock">${ico('plus', 18)}Log a mock</button>`)}</section>`}
-  </div>`;
-};
-function mockFields() {
-  return [
-    { name: 'name', label: 'Mock name', placeholder: 'e.g. Mock 4', required: true },
-    { name: 'date', label: 'Date', type: 'date', half: true, default: todayISO(), required: true },
-    { name: 'minutes', label: 'Time taken (min)', type: 'number', half: true },
-    { name: 'score', label: 'Score', type: 'number', half: true, required: true },
-    { name: 'outOf', label: 'Out of', type: 'number', half: true, default: 200, required: true },
-    { name: 'quant', label: 'Quant', type: 'number', half: true },
-    { name: 'lr', label: 'LR', type: 'number', half: true },
-    { name: 'verbal', label: 'Verbal', type: 'number', half: true },
-    { name: 'ar', label: 'AR', type: 'number', half: true },
-    { name: 'notes', label: 'Notes', type: 'textarea', rows: 2, placeholder: 'What went well, what to fix' }
-  ];
-}
-ACT.addMock = () => {
-  const n = D.mocks.length + 1;
-  openForm({
-    title: 'Log a mock', fields: mockFields(), values: { name: 'Mock ' + n }, submitLabel: 'Add mock',
-    onSubmit(v) { addRow('mocks', v); renderView(true); toast('Mock logged'); }
-  });
-};
-ACT.editMock = el => {
-  const r = D.mocks.find(x => String(x.id) === el.dataset.id); if (!r) return;
-  openForm({
-    title: 'Edit mock', fields: mockFields(), values: r,
-    onSubmit(v) { updateRow('mocks', r, v); renderView(true); toast('Saved'); },
-    onDelete() { confirmBox({ title: 'Delete this mock?', text: `${r.name} will be removed from your sheet.`, action: 'Delete', onConfirm() { removeRow('mocks', r); renderView(true); } }); return false; }
-  });
-};

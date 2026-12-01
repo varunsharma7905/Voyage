@@ -14,7 +14,7 @@ function countdown(label, date, note) {
 }
 
 VIEWS.home = function () {
-  const s = cetStats(), v = vocabStats(), m = mockStats(), b = bucketStats();
+  const s = cetStats(), v = vocabStats(), b = bucketStats();
   const today = todayISO();
   const finishBy = settings.finish_by || (settings.cet_date ? addDays(settings.cet_date, -30) : '');
   let pace = '';
@@ -35,8 +35,8 @@ VIEWS.home = function () {
   const thisWeek = D.cet.filter(r => r.done && r.date && r.date >= weekAgo).length;
   const kpis = [
     ['Chapters this week', thisWeek, 'in the last 7 days', 'study'],
-    ['Mocks taken', m.taken, m.last ? `Latest ${m.last.score}/${m.last.outOf}` : 'Log your first one', 'mocks'],
-    ['Best mock', m.best ? Math.round(m.pct(m.best)) : '—', m.best ? `${m.best.score}/${m.best.outOf} · ${esc(m.best.name)}` : 'Nothing yet', 'mocks', '%'],
+    ['Mocks taken', '<span id="hx-n">—</span>', '<span id="hx-sub">Open Mocks to start</span>', 'mocks'],
+    ['Best mock', '<span id="hx-best">—</span>', '<span id="hx-best-sub">Nothing yet</span>', 'mocks'],
     ['Words learned', v.mastered + v.learning, `${v.total} saved · ${v.mastered} mastered`, 'vocab'],
     ['Companies saved', D.jobs.length, D.jobs.filter(j => ['Applied', 'Referral asked', 'Interview'].includes(j.status)).length + ' in progress', 'jobs'],
     ['Bucket list', b.done, `of ${b.total} done`, 'bucket']

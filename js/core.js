@@ -59,8 +59,8 @@ const ico = (n, s = 20) => `<svg class="ico" width="${s}" height="${s}" viewBox=
 const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--bg)" stroke-opacity=".28" stroke-width="3"/><path d="M16 8.5a7.5 7.5 0 1 1-7.1 9.9" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="round"/></svg>`;
 
 /* ---------- state ---------- */
-const KEY = { cet: 'chapter', vocab: 'word', mocks: 'name', jobs: 'company', contacts: 'name', bucket: 'title' };
-const D = { cet: [], subjects: [], vocab: [], mocks: [], jobs: [], contacts: [], bucket: [] };
+const KEY = { cet: 'chapter', vocab: 'word', jobs: 'company', contacts: 'name', bucket: 'title' };
+const D = { cet: [], subjects: [], vocab: [], jobs: [], contacts: [], bucket: [] };
 let settings = {};
 let profile = { id: 'demo', name: 'Varun' };
 const ui = {
@@ -154,11 +154,6 @@ function seedDemo() {
     w(6, 'Debacle', 'A sudden and complete failure or disaster.', 'Fiasco', 'The product launch turned into a complete debacle.', '', 'New', 0, ''),
     w(7, 'Impudent', 'Not showing due respect; rude or impertinent.', 'Rude', 'The student got detention for an impudent remark.', '', 'New', 0, '')
   ];
-  const mocks = [
-    { id: 1, date: addDays(t, -21), name: 'Mock 1', score: 78, outOf: 200, quant: 20, lr: 30, verbal: 18, ar: 10, minutes: 120, notes: 'Ran out of time in LR.' },
-    { id: 2, date: addDays(t, -14), name: 'Mock 2', score: 94, outOf: 200, quant: 26, lr: 34, verbal: 20, ar: 14, minutes: 118, notes: '' },
-    { id: 3, date: addDays(t, -7), name: 'Mock 3', score: 112, outOf: 200, quant: 30, lr: 40, verbal: 24, ar: 18, minutes: 115, notes: 'Verbal improving.' }
-  ];
   const jobs = [
     { id: 1, company: 'Sample Tech Pvt Ltd', title: 'Finance Operations Analyst', field: 'Finance', location: 'Baner, Pune', link: 'https://example.com', description: 'Entry role in the finance operations team.', status: 'Saved', added: addDays(t, -3),
       category: 'Corporate finance (tech)', fit: 82, commute: '15 min', source: 'Career page', applyEmail: '', deadline: addDays(t, 9), resume: 'Corporate finance', coverNote: '', appliedOn: '', followUp: '' },
@@ -174,7 +169,7 @@ function seedDemo() {
   ];
   const subjects = ['Quant', 'LR', 'Verbal', 'AR'].map((name, i) => ({ id: i + 1, name }));
   [0, 3, 11].forEach(i => { cet[i].priority = 'High'; }); cet[5].priority = 'Medium'; cet[9].priority = 'Low';
-  return { settings: { cet_date: addDays(t, 138), cet_tentative: 'true', cat_date: addDays(t, 11), finish_by: '', display_name: 'Varun' }, data: { cet, subjects, vocab, mocks, jobs, contacts, bucket } };
+  return { settings: { cet_date: addDays(t, 138), cet_tentative: 'true', cat_date: addDays(t, 11), finish_by: '', display_name: 'Varun' }, data: { cet, subjects, vocab, jobs, contacts, bucket } };
 }
 
 /* ---------- saving: optimistic, one request at a time ---------- */
@@ -311,13 +306,6 @@ function cetStats() {
   });
   const subjects = [...map.values()].map(s => Object.assign(s, { pct: s.total ? s.done / s.total * 100 : 0 }));
   return { total, done, remaining: total - done, pct: total ? done / total * 100 : 0, subjects };
-}
-function mockStats() {
-  const rows = D.mocks.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const pct = r => (r.outOf ? r.score / r.outOf * 100 : 0);
-  const best = rows.reduce((b, r) => (!b || pct(r) > pct(b) ? r : b), null);
-  const avg = rows.length ? rows.reduce((s, r) => s + pct(r), 0) / rows.length : 0;
-  return { rows, taken: rows.length, last: rows[rows.length - 1] || null, best, avg, pct };
 }
 const BOX_DAYS = [0, 1, 3, 7, 14, 30];
 const effBox = c => (c.box === '' || c.box == null ? (c.status === 'Mastered' ? 5 : 0) : Number(c.box));
