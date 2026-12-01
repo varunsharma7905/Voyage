@@ -1,0 +1,256 @@
+{
+ "voyage_mock": 1,
+ "title": "Sample exam (to try Voyage)",
+ "source": "Made by Claude for testing. Not from a real mock.",
+ "pattern": "custom",
+ "duration": 10,
+ "sections": [
+  {
+   "code": "LR",
+   "name": "Logical Reasoning",
+   "count": 4
+  },
+  {
+   "code": "AR",
+   "name": "Abstract Reasoning",
+   "count": 2
+  },
+  {
+   "code": "QA",
+   "name": "Quantitative Aptitude",
+   "count": 4
+  },
+  {
+   "code": "VA",
+   "name": "Verbal Ability & RC",
+   "count": 4
+  }
+ ],
+ "passages": {
+  "bee": {
+   "sec": "VA",
+   "text": "The honeybee communicates the location of food through a \"waggle dance\". The angle of the dance relative to vertical shows the direction of the food relative to the sun, and the length of the waggling run shows how far away it is. Other bees in the hive watch the dance and fly out to the same spot."
+  }
+ },
+ "images": {
+  "seq": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAcwAAAB4BAMAAACN2d9iAAAAGFBMVEX////29vbp6ena2tqzs7OmpqaZmZkdNVcWoD6rAAAB6UlEQVR42u2cvVEDMRCF18JjtUEJFEEhRI6VXQ2XKaYneqADSDVjDyQkJgDfSbv6+17iuUA+f35Pq5XOYxGEEEIIIYQQQqY6/LyeXraMer25shsre2/k5nJ107d6rjV2940mcRNMMMEEE0wwLTADbo6D6T1ugtkZZpjFzUBowewK04t43ASzK8wwj5uB0Paj49+F1lrLr+vVyk1PaMsr3l4mC8xd1cdP4uYSusTc/Kl9BmjqaW76RWeqqmD6gZLrlGqKbwtUb0HZl9yoM1OdYjfbkKGq7UGxUmSBmePJsrSxojjtdiYnuXesJ+75qY2eVje57u2xEGa2rZuSu7Ej+PrIDG2o3ufeM0+v7rOhjZhecg/vpTCL+LosrWOaJnfrinKVrLOg4tvjFFX2Jw+X3COvolqV3vcipTC9KWQMlgeYoWpeS/d9BqFNUaSLHUqWs2tsoHk/KhfaVaT1hwuV8xo7wWxhUv4zN0N+gtdY30V1N1eRTh781c1rsscM0RAy2bnpx8mrUmjX1p6fqOw3U2OAf2KGwZ7Mz/1LkvpVJA3vZiK0o2HG8TEjoQWzN8xUvNriJpjdFVsnU6wohBZM9RUl4eZAmBE3wQQTTDDBBFOqH0efzvvfxGzs7htN9neCCCGEEEIIIVRf3yxfUuDsOyreAAAAAElFTkSuQmCC",
+  "oa": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQAQMAAAC032DuAAAABlBMVEX///8dNVcWAuW8AAAAaUlEQVR42u2QsRGAMAwD5VCkgwVyB2PQwVh0bB5T2JFJB31U/SmWdQ4w9EcCIBnO4SrdDOLO50k5ULgFCoi52cYSgOsdarHCcqkeT1Ev1u/LtnCl0tUT3eLGR2AOxB24aH+ma+2/ZOijHiS3GHe6LF60AAAAAElFTkSuQmCC",
+  "ob": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQAQMAAAC032DuAAAABlBMVEX///8dNVcWAuW8AAAAZ0lEQVR42mNgGCyggYGBgYEJTZDxAJooOpMJSVSBgFoWAQIKOJBEObApEMCqjYEFm6gCA5r70BU4YDeMEc7//x+7exswRRmxewhiCROCi9vzLBAX4wkdiPeZ4OGER60ARA0TwyhAAwAvwAVmnJd5LwAAAABJRU5ErkJggg==",
+  "oc": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQAQMAAAC032DuAAAABlBMVEX///8dNVcWAuW8AAAAbElEQVR42u2SOwqAMBBEX9SDp/RYKTxIEA+gnYK4FgmzTQrtM80Oj/1MIND1WdHt7tZKGQCy08dpSKJ2urXodgdCWWZDHYOQ1WC3KGMStVOUudW7aMON6KbDj0KyejKPfrSeedUYwJT6t/ijFzjIM78KZjlnAAAAAElFTkSuQmCC",
+  "od": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQAQMAAAC032DuAAAABlBMVEX///8dNVcWAuW8AAAAbElEQVR42u2RsQ3AIAwETyySUbMaozACJQXCKVAgJC9IlyZfvV4ny37Dr1ObWQJcTxwQQaTaJohTIA9peAJlAPx0mF12N7sBAOwm9+2p1wcVlQbN5mbjop1aZLVJA7HZvBpWAm/fgnnVzhc6AJNNHFG/iJJbAAAAAElFTkSuQmCC"
+ },
+ "questions": [
+  {
+   "n": 1,
+   "sec": "LR",
+   "topic": "Seating Arrangement",
+   "q": "Five friends A, B, C, D and E sit in a row facing north. B sits to the immediate right of A. C sits at the extreme left end. D sits to the immediate left of E. Who sits in the middle?",
+   "o": [
+    "A",
+    "B",
+    "D",
+    "E",
+    "Cannot be determined"
+   ],
+   "a": "B",
+   "sol": "C is at the extreme left. The remaining seats must hold \"A B\" (B immediately right of A) and \"D E\" (D immediately left of E). The order is C A B D E, so B sits in the middle."
+  },
+  {
+   "n": 2,
+   "sec": "LR",
+   "topic": "Blood Relations",
+   "q": "Pointing to a man, Rita says, \"He is the son of my mother's only brother.\" How is the man related to Rita?",
+   "o": [
+    "Brother",
+    "Cousin",
+    "Nephew",
+    "Uncle",
+    "Father"
+   ],
+   "a": "B",
+   "sol": "Her mother's only brother is her maternal uncle. His son is her maternal cousin."
+  },
+  {
+   "n": 3,
+   "sec": "LR",
+   "topic": "Number Series",
+   "q": "Find the next number: 3, 6, 12, 24, 48, ?",
+   "o": [
+    "72",
+    "84",
+    "96",
+    "108",
+    "120"
+   ],
+   "a": "C",
+   "sol": "Each term doubles the one before it, so the next is 96."
+  },
+  {
+   "n": 4,
+   "sec": "LR",
+   "topic": "Syllogism",
+   "q": "Statements: All pens are books. Some books are tables. Conclusion I: Some pens are tables. Conclusion II: Some tables are books.",
+   "o": [
+    "Only I follows",
+    "Only II follows",
+    "Both follow",
+    "Neither follows",
+    "Either follows"
+   ],
+   "a": "B",
+   "sol": "\"Some books are tables\" converts to \"Some tables are books\", so II follows. Nothing links pens and tables, so I does not."
+  },
+  {
+   "n": 5,
+   "sec": "AR",
+   "topic": "Figure Series",
+   "q": "The three boxes show a figure turning. Which option goes in the empty box?",
+   "o": [
+    "img:oa",
+    "img:ob",
+    "img:oc",
+    "img:od"
+   ],
+   "a": "A",
+   "sol": "The arrow turns 90 degrees clockwise each step: 0, 90, 180, so the next is 270.",
+   "img": "seq"
+  },
+  {
+   "n": 6,
+   "sec": "AR",
+   "topic": "Figure Series",
+   "q": "The same figure turns 90 degrees clockwise at every step, starting from the position in the last box of the series above (180 degrees). After one more step, which option shows it?",
+   "o": [
+    "img:oa",
+    "img:ob",
+    "img:oc",
+    "img:od"
+   ],
+   "a": "A",
+   "sol": "180 plus 90 is 270, which is the first option.",
+   "img": "seq"
+  },
+  {
+   "n": 7,
+   "sec": "QA",
+   "topic": "Percentages",
+   "q": "What is 20% of 250?",
+   "o": [
+    "25",
+    "40",
+    "50",
+    "60",
+    "75"
+   ],
+   "a": "C",
+   "sol": "20% of 250 is 250 x 0.2 = 50."
+  },
+  {
+   "n": 8,
+   "sec": "QA",
+   "topic": "Time and Work",
+   "q": "A can finish a job in 12 days and B in 6 days. Working together, in how many days will they finish it?",
+   "o": [
+    "3",
+    "4",
+    "5",
+    "6",
+    "9"
+   ],
+   "a": "B",
+   "sol": "Together they do 1/12 + 1/6 = 3/12 = 1/4 of the job a day, so 4 days."
+  },
+  {
+   "n": 9,
+   "sec": "QA",
+   "topic": "Profit and Loss",
+   "q": "An article bought for Rs 400 is sold for Rs 500. What is the profit percentage?",
+   "o": [
+    "20%",
+    "22.5%",
+    "25%",
+    "30%",
+    "35%"
+   ],
+   "a": "C",
+   "sol": "Profit is 100 on a cost of 400, which is 25%."
+  },
+  {
+   "n": 10,
+   "sec": "QA",
+   "topic": "Ratio and Proportion",
+   "q": "If A : B = 2 : 3 and B : C = 4 : 5, what is A : C?",
+   "o": [
+    "8 : 15",
+    "2 : 5",
+    "6 : 7",
+    "4 : 9",
+    "3 : 5"
+   ],
+   "a": "A",
+   "sol": "Make B equal: A : B = 8 : 12 and B : C = 12 : 15, so A : C = 8 : 15."
+  },
+  {
+   "n": 11,
+   "sec": "VA",
+   "topic": "Reading Comprehension",
+   "q": "According to the passage, what does the length of the waggling run indicate?",
+   "o": [
+    "The direction of the food",
+    "The distance to the food",
+    "The quality of the food",
+    "The size of the hive",
+    "The time of day"
+   ],
+   "a": "B",
+   "sol": "The passage says the length of the waggling run shows how far away the food is.",
+   "ps": "bee"
+  },
+  {
+   "n": 12,
+   "sec": "VA",
+   "topic": "Reading Comprehension",
+   "q": "Which of the following can be inferred from the passage?",
+   "o": [
+    "Bees prefer to travel alone",
+    "Bees use the sun as a reference point",
+    "Only older bees can dance",
+    "Bees never forget a location",
+    "The dance happens outside the hive"
+   ],
+   "a": "B",
+   "sol": "The angle is measured relative to the sun, so the sun works as a reference point.",
+   "ps": "bee"
+  },
+  {
+   "n": 13,
+   "sec": "VA",
+   "topic": "Synonyms",
+   "q": "Choose the word closest in meaning to \"ephemeral\".",
+   "o": [
+    "Lasting",
+    "Brief",
+    "Ancient",
+    "Heavy",
+    "Hidden"
+   ],
+   "a": "B",
+   "sol": "Ephemeral means lasting for a very short time, so \"brief\"."
+  },
+  {
+   "n": 14,
+   "sec": "VA",
+   "topic": "Error Spotting",
+   "q": "Choose the option that completes the sentence correctly: \"Neither the teacher nor the students ___ aware of the change.\"",
+   "o": [
+    "is",
+    "was",
+    "were",
+    "has been",
+    "be"
+   ],
+   "a": "C",
+   "sol": "With \"neither ... nor\" the verb agrees with the nearer subject, \"students\", which is plural, so \"were\"."
+  }
+ ]
+}
