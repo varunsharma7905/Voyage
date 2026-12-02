@@ -41,23 +41,6 @@ create table public.vocab (
 );
 create index vocab_user_idx on public.vocab (user_id);
 
-create table public.mocks (
-  id         bigint generated always as identity primary key,
-  user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  name       text not null,
-  taken_on   date not null default current_date,
-  score      numeric not null,
-  out_of     numeric not null default 200,
-  quant      numeric,
-  lr         numeric,
-  verbal     numeric,
-  ar         numeric,
-  minutes    numeric,
-  notes      text not null default '',
-  created_at timestamptz not null default now()
-);
-create index mocks_user_idx on public.mocks (user_id);
-
 create table public.companies (
   id          bigint generated always as identity primary key,
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -100,7 +83,7 @@ create table public.settings (
 do $$
 declare t text;
 begin
-  foreach t in array array['subjects','vocab','mocks','companies','bucket_items','settings'] loop
+  foreach t in array array['subjects','vocab','companies','bucket_items','settings'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
