@@ -163,4 +163,48 @@ function paletteCounts(qs, resp) {
 const fmtClock = sec => { sec = Math.max(0, Math.round(sec)); return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec % 3600 / 60))}:${pad(sec % 60)}`; };
 const fmtMin = sec => { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}m ${pad(s)}s` : `${s}s`; };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { EXAM_SECTIONS, EXAM_PATTERNS, validatePack, qState, scoreAttempt, paletteCounts, fmtClock, fmtMin, normSec };
+if (typeof module !== 'undefined' && module.exports) module.exports = { EXAM_SECTIONS, EXAM_PATTERNS, validatePack, qState, scoreAttempt, paletteCounts, fmtClock, fmtMin, normSec, buildInsights, insightTips };
+
+/* Insights across all of one person's finished mocks.
+   items: [{ attempt: {id, exam_id, resp, started_at, submitted_at, q_total, score_raw, score_conf}, exam: {title, duration_min, sections}, qs: [{id, sec, topic, answer, status}] }]  */
+function buildInsights(items) {
+  const sections = {}, topics = {}, sinks = [], trend = [];
+  let guessN = 0, guessOk = 0, skipped = 0, answered = 0, budgetSum = 0, budgetN = 0;
+  items.forEach(({ attempt, exam, qs }) => {
+    const resp = attempt.resp || {}, live = qs.filter(q => q.status !== 'dropped');
+    const budget = live.length ? exam.duration_min * 60 / live.length : 0; budgetSum += budget * live.length; budgetN += live.length;
+    const secName = {}; (exam.sections || []).forEach(x => { secName[x.code] = x.name; });
+    live.forEach(q => {
+      const r = resp[q.id] || {}, ans = r.a != null, free = q.status === 'all_correct', right = free || (ans && r.a === q.answer), t = Number(r.t) || 0;
+      const S = sections[q.sec] || (sections[q.sec] = { code: q.sec, name: secName[q.sec] || q.sec, n: 0, att: 0, ok: 0, okNoGuess: 0, time: 0, budget: 0 });
+      S.n++; S.time += t; S.budget += budget; if (ans) { S.att++; answered++; } if (right) { S.ok++; if (!r.g) S.okNoGuess++; }
+      if (!ans && !free) skipped++;
+      if (ans && r.g) { guessN++; if (right) guessOk++; }
+      if (q.topic) { const T = topics[q.topic] || (topics[q.topic] = { topic: q.topic, sec: q.sec, n: 0, att: 0, ok: 0, time: 0 }); T.n++; T.time += t; if (ans) T.att++; if (right) T.ok++; }
+      if (ans && !right && t > Math.max(120, budget * 2.5)) sinks.push({ exam: exam.title, sec: q.sec, n: q.n, t });
+    });
+    const tot = attempt.q_total || live.length;
+    trend.push({ id: attempt.id, exam: exam.title, at: attempt.submitted_at, pct: tot ? attempt.score_raw / tot * 100 : 0, pctConf: tot ? attempt.score_conf / tot * 100 : 0 });
+  });
+  trend.sort((a, b) => new Date(a.at) - new Date(b.at));
+  const secList = Object.values(sections).map(x => Object.assign(x, { acc: x.att ? x.ok / x.att : 0, avgT: x.n ? x.time / x.n : 0, avgBudget: x.n ? x.budget / x.n : 0 }));
+  const topicList = Object.values(topics).map(t => Object.assign(t, { acc: t.n ? t.ok / t.n : 0 })).sort((a, b) => a.acc - b.acc || b.n - a.n);
+  sinks.sort((a, b) => b.t - a.t);
+  return { count: items.length, sections: secList, topics: topicList, guess: { n: guessN, ok: guessOk }, skipped, answered, sinks: sinks.slice(0, 5), sinkCount: sinks.length, trend };
+}
+/* Plain-language advice from the numbers above. Returns up to six short lines. */
+function insightTips(I) {
+  const tips = [], pc = x => Math.round(x * 100) + '%';
+  if (!I.count) return tips;
+  const secs = I.sections.filter(x => x.att >= 10).sort((a, b) => a.acc - b.acc);
+  if (secs.length > 1) tips.push(`Weakest section: ${secs[0].name} (${pc(secs[0].acc)} of what you attempt is right). Strongest: ${secs[secs.length - 1].name} (${pc(secs[secs.length - 1].acc)}).`);
+  const slow = I.sections.filter(x => x.n >= 10 && x.avgBudget > 0 && x.avgT > x.avgBudget * 1.3).sort((a, b) => b.avgT / b.avgBudget - a.avgT / a.avgBudget);
+  if (slow.length) tips.push(`You are slow in ${slow[0].name}: about ${fmtMin(slow[0].avgT)} a question against a budget of ${fmtMin(slow[0].avgBudget)}. Time spent here comes out of other sections.`);
+  const fast = I.sections.filter(x => x.att >= 10 && x.avgBudget > 0 && x.avgT < x.avgBudget * 0.6 && x.acc < 0.6);
+  if (fast.length) tips.push(`In ${fast[0].name} you answer fast but get ${pc(fast[0].acc)} right. Slowing down a little would pay off.`);
+  if (I.guess.n >= 10) { const r = I.guess.ok / I.guess.n; tips.push(r >= 0.3 ? `Your guesses are right ${pc(r)} of the time (blind luck is about 25%). With no negative marking, keep guessing instead of leaving blanks.` : `Your guesses are right only ${pc(r)} of the time, close to luck. Still never leave a blank (no negative marking), but spend your real time on questions you can solve.`); }
+  if (I.skipped > 0) tips.push(`You left ${I.skipped} question${I.skipped > 1 ? 's' : ''} blank across your mocks. There is no negative marking, so a blank is a lost chance. Fill every answer before time ends.`);
+  if (I.sinkCount) tips.push(`${I.sinkCount} wrong answer${I.sinkCount > 1 ? 's' : ''} took more than twice the usual time. Park a question after about two minutes and come back to it.`);
+  if (I.trend.length >= 3) { const a = I.trend.slice(-3), b = I.trend.slice(-6, -3), m = x => x.reduce((s, t) => s + t.pct, 0) / x.length; if (b.length) { const d = m(a) - m(b); tips.push(d >= 2 ? `Trend: your last three mocks average ${Math.round(d)} points higher than the three before. Keep going.` : d <= -2 ? `Trend: your last three mocks average ${Math.round(-d)} points lower than the three before. Check which section slipped.` : 'Trend: your scores are flat over the last six mocks. Work on the weakest topics below to move them.'); } }
+  return tips.slice(0, 6);
+}

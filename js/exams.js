@@ -11,7 +11,7 @@ Object.assign(ICONS, {
 });
 
 ui.exams = {};
-const XL = { loaded: false, loading: false, exams: [], attempts: [], error: '', at: 0 };
+const XL = { loaded: false, loading: false, exams: [], attempts: [], reports: [], error: '', at: 0 };
 let X = null, xGen = 0;
 
 /* ================================================================
@@ -24,7 +24,32 @@ const XBS = {
       sbRest('GET', 'exams?select=id,title,source,pattern,duration_min,sections,q_count,created_by,created_at&order=id.desc&limit=200'),
       sbRest('GET', `exam_attempts?select=id,exam_id,status,started_at,ends_at,submitted_at,score_raw,score_conf,q_total&user_id=eq.${XBS.me()}&order=id.desc&limit=500`)
     ]);
-    return { exams: exams || [], attempts: atts || [] };
+    const reps = await sbRest('GET', 'exam_reports?select=exam_id&status=eq.open&limit=2000').catch(() => []);
+    return { exams: exams || [], attempts: atts || [], reports: reps || [] };
+  },
+  async reports(examId) {
+    const n = Number(examId);
+    const [reps, fixes] = await Promise.all([
+      sbRest('GET', `exam_reports?select=id,question_id,user_id,reason,note,suggested,created_at&exam_id=eq.${n}&status=eq.open&order=id.asc&limit=300`),
+      sbRest('GET', `exam_fixes?select=id,question_id,user_id,action,old_answer,new_answer,old_status,new_status,created_at&exam_id=eq.${n}&order=id.desc&limit=8`)
+    ]);
+    const ids = [...new Set((reps || []).concat(fixes || []).map(r => r.question_id))];
+    const qs = ids.length ? await sbRest('GET', `exam_questions?select=id,n,sec,stem,image_id,options,answer,solution,status&id=in.(${ids.join(',')})&order=n.asc`) : [];
+    const im = {};
+    const want = new Set(); (qs || []).forEach(q => { if (q.image_id) want.add(q.image_id); q.options.forEach(o => { const m = /^img:(\d+)$/.exec(o); if (m) want.add(Number(m[1])); }); });
+    if (want.size) (await sbRest('GET', `exam_images?select=id,data&id=in.(${[...want].join(',')})`) || []).forEach(i => { im[i.id] = i.data; });
+    return { reports: reps || [], fixes: fixes || [], qs: qs || [], im };
+  },
+  async scores() { return (await sbRest('POST', 'rpc/exam_scores', {})) || []; },
+  async insightData() {
+    const atts = (await sbRest('GET', `exam_attempts?select=id,exam_id,resp,started_at,submitted_at,q_total,score_raw,score_conf&user_id=eq.${XBS.me()}&status=eq.submitted&order=id.asc&limit=200`)) || [];
+    const ids = [...new Set(atts.map(a => a.exam_id))];
+    const qs = {};
+    await Promise.all(ids.map(async id => { qs[id] = (await sbRest('GET', `exam_questions?select=id,n,sec,topic,answer,status&exam_id=eq.${id}&order=n.asc&limit=500`)) || []; }));
+    return { atts, qs };
+  },
+  async fix(questionId, action, answer) {
+    await sbRest('POST', 'rpc/exam_fix_question', { p_question: Number(questionId), p_action: action, p_answer: answer == null ? null : Number(answer) }, { Prefer: 'return=minimal' });
   },
   async load(id) {
     const n = Number(id);
@@ -59,7 +84,7 @@ const XBS = {
    ================================================================ */
 const XBD = (() => {
   const KEYN = 'voyage.demo.exams';
-  const db = () => ls.get(KEYN) || { seq: 0, exams: [], exam_images: [], exam_passages: [], exam_questions: [], attempts: [], reports: [], seeded: false };
+  const db = () => ls.get(KEYN) || { seq: 0, exams: [], exam_images: [], exam_passages: [], exam_questions: [], attempts: [], reports: [], fixes: [], seeded: false };
   const save = d => ls.set(KEYN, d);
   const clone = o => JSON.parse(JSON.stringify(o));
   const D_ME = 'demo';
@@ -84,7 +109,7 @@ const XBD = (() => {
         } catch (e) { /* the demo still works without the sample */ }
         d = db();
       }
-      return { exams: clone(d.exams).sort((a, b) => b.id - a.id), attempts: clone(d.attempts).sort((a, b) => b.id - a.id) };
+      return { exams: clone(d.exams).sort((a, b) => b.id - a.id), attempts: clone(d.attempts).sort((a, b) => b.id - a.id), reports: clone(d.reports.filter(r => r.status === 'open')) };
     },
     async load(id) {
       const d = db(), ex = d.exams.find(e => e.id === Number(id));
@@ -102,6 +127,33 @@ const XBD = (() => {
     async submit(id, patch) { const d = db(), a = d.attempts.find(x => x.id === Number(id)); if (a) { Object.assign(a, clone(patch), { status: 'submitted', submitted_at: new Date().toISOString() }); save(d); } },
     remove: del,
     async report(r) { const d = db(); d.reports.push(Object.assign({ id: ++d.seq, user_id: D_ME, status: 'open', created_at: new Date().toISOString() }, clone(r))); save(d); },
+    async reports(examId) {
+      const d = db(), n = Number(examId), reps = d.reports.filter(r => r.exam_id === n && r.status === 'open');
+      const fixes = (d.fixes || []).filter(f => f.exam_id === n).sort((a, b) => b.id - a.id).slice(0, 8);
+      const ids = new Set(reps.concat(fixes).map(r => r.question_id));
+      const qs = d.exam_questions.filter(q => ids.has(q.id)).sort((a, b) => a.n - b.n), im = {};
+      d.exam_images.filter(i => i.exam_id === n).forEach(i => { im[i.id] = i.data; });
+      return clone({ reports: reps, fixes, qs, im });
+    },
+    async scores() { return clone(db().attempts.filter(a => a.status === 'submitted' && a.score_raw != null).map(a => Object.assign({ attempt_id: a.id, user_id: D_ME }, a))); },
+    async insightData() {
+      const d = db(), atts = clone(d.attempts.filter(a => a.status === 'submitted')), qs = {};
+      atts.forEach(a => { qs[a.exam_id] = clone(d.exam_questions.filter(q => q.exam_id === a.exam_id).sort((x, y) => x.n - y.n)); });
+      return { atts, qs };
+    },
+    async fix(questionId, action, answer) {
+      const d = db(), q = d.exam_questions.find(x => x.id === Number(questionId)); if (!q) throw new Error('That question no longer exists.');
+      const old = { a: q.answer, s: q.status };
+      if (action === 'set_answer') { q.answer = Number(answer); q.status = 'ok'; }
+      else if (action === 'drop') q.status = 'dropped'; else if (action === 'all_correct') q.status = 'all_correct'; else if (action === 'restore') q.status = 'ok';
+      (d.fixes = d.fixes || []).push({ id: ++d.seq, exam_id: q.exam_id, question_id: q.id, user_id: D_ME, action, old_answer: old.a, new_answer: q.answer, old_status: old.s, new_status: q.status, created_at: new Date().toISOString() });
+      d.reports.forEach(r => { if (r.question_id === q.id && r.status === 'open') r.status = action === 'dismiss' ? 'rejected' : 'fixed'; });
+      const qs = d.exam_questions.filter(x => x.exam_id === q.exam_id && x.status !== 'dropped');
+      d.attempts.filter(a => a.exam_id === q.exam_id && a.status === 'submitted').forEach(a => {
+        const S = scoreAttempt(qs, a.resp); a.q_total = S.total; a.score_raw = S.raw; a.score_conf = S.conf;
+      });
+      save(d);
+    },
     ins,
     async import(norm, onProgress) { return importPack(norm, { ins, del }, onProgress); }
   };
@@ -148,13 +200,103 @@ async function importPack(norm, io, onProgress) {
 /* ================================================================
    The Mocks page: the practice exam library
    ================================================================ */
+const XS = { scores: null, ins: null, loading: '', error: '' };
+const MTABS = [['exams', 'Exams'], ['board', 'Scoreboard'], ['insights', 'Insights']];
+function mocksBody() { const t = ui.exams.tab || 'exams'; return t === 'board' ? boardHTML() : t === 'insights' ? insightsHTML() : libHTML(); }
+function mocksDraw() { const el = $('#exam-lib'); if (el && ui.route === 'mocks') el.innerHTML = mocksBody(); }
 VIEWS.mocks = function () {
+  const t = ui.exams.tab || 'exams';
   return `<div class="page">
     <header class="page-head"><div><p class="eyebrow">Practice exams</p><h1 class="display">Mocks</h1></div>
       <div class="head-actions"><button class="btn primary" data-act="examImport">${ico('upload', 18)}Import a mock</button></div></header>
-    <div id="exam-lib">${libHTML()}</div></div>`;
+    <div class="toolbar"><div class="seg">${MTABS.map(([id, l]) => `<button class="seg-btn ${t === id ? 'active' : ''}" data-act="mocksTab" data-v="${id}">${l}</button>`).join('')}</div></div>
+    <div id="exam-lib">${mocksBody()}</div></div>`;
 };
-AFTER.mocks = function () { xLibLoad(true); };   // always refresh when you open the page, so a mock your friend just added shows up
+ACT.mocksTab = el => { ui.exams.tab = el.dataset.v; $$('[data-act=mocksTab]').forEach(b => b.classList.toggle('active', b === el)); mocksDraw(); xTabLoad(true); };
+ACT.sbGuess = el => { ui.exams.sbGuess = el.checked; mocksDraw(); };
+function xTabLoad(force) {
+  const t = ui.exams.tab || 'exams';
+  if (t === 'exams') return xLibLoad(force);
+  if (t === 'board') return xScoreLoad(force);
+  return xInsLoad(force);
+}
+async function xScoreLoad(force) {
+  if (XS.loading === 'board') return; XS.loading = 'board';
+  try { await xLibLoad(); XS.scores = await XB.scores(); XS.error = ''; } catch (e) { if (e && e.kind === 'auth') return tFail(e); XS.error = e && e.status === 404 ? 'setup' : "Can't reach your database right now."; }
+  XS.loading = ''; mocksDraw();
+}
+async function xInsLoad(force) {
+  if (XS.loading === 'ins') return; XS.loading = 'ins';
+  try {
+    await xLibLoad(); const d = await XB.insightData();
+    const items = d.atts.map(a => ({ attempt: a, exam: XL.exams.find(e => e.id === a.exam_id), qs: d.qs[a.exam_id] || [] })).filter(i => i.exam);
+    XS.ins = buildInsights(items); XS.error = '';
+  } catch (e) { if (e && e.kind === 'auth') return tFail(e); XS.error = "Can't reach your database right now."; }
+  XS.loading = ''; mocksDraw();
+}
+
+/* ---------- scoreboard: you and your friend, finished scores only ---------- */
+function lineChart(series) {
+  const W = 640, H = 220, L = 38, R = 70, T = 14, B = 26, n = Math.max(2, ...series.map(s => s.pts.length));
+  const all = series.flatMap(s => s.pts), lo = Math.max(0, Math.floor(Math.min(...all) / 10) * 10 - 10), hi = Math.min(100, Math.ceil(Math.max(...all) / 10) * 10 + 10);
+  const X = i => L + (W - L - R) * (n === 1 ? 0 : i / (n - 1)), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
+  const grid = []; for (let v = lo; v <= hi; v += 10) grid.push(`<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}%</text>`);
+  const lines = series.map(s => `<polyline fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" points="${s.pts.map((v, i) => `${X(i)},${Y(v)}`).join(' ')}"/>${s.pts.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="${s.color}"><title>${esc(s.name)}: ${Math.round(v)}%</title></circle>`).join('')}<text x="${X(s.pts.length - 1) + 8}" y="${Y(s.pts[s.pts.length - 1]) + 4}" font-size="12" font-weight="600" fill="${s.color}">${esc(s.name)} ${Math.round(s.pts[s.pts.length - 1])}%</text>`).join('');
+  return `<svg class="x-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score trend, percent correct per mock">${grid.join('')}${lines}<text x="${L}" y="${H - 6}" font-size="11" fill="var(--muted)">Mock 1</text><text x="${W - R}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--muted)">Latest</text></svg>`;
+}
+function boardData(g) {
+  const me = meId(), rows = XS.scores || [], mine = [], theirs = [];
+  rows.forEach(r => { (r.user_id === me || r.user_id === 'demo' ? mine : theirs).push(r); });
+  const val = r => (g ? r.score_raw : r.score_conf), pct = r => (r.q_total ? val(r) / r.q_total * 100 : 0);
+  const best = list => { const m = {}; list.forEach(r => { if (!m[r.exam_id] || val(r) > val(m[r.exam_id]) || (val(r) === val(m[r.exam_id]) && r.attempt_id > m[r.exam_id].attempt_id)) m[r.exam_id] = r; }); return m; };
+  const bm = best(mine), bt = best(theirs), seq = list => list.slice().sort((a, b) => new Date(a.submitted_at) - new Date(b.submitted_at));
+  return { mine, theirs, bm, bt, val, pct, seqM: seq(mine), seqT: seq(theirs) };
+}
+function boardHTML() {
+  if (XS.error === 'setup') return `<section class="card">${empty('file', 'One quick step first', 'Run the latest supabase/exams.sql in the Supabase SQL Editor, then reopen this page.')}</section>`;
+  if (!XS.scores) return XS.error ? `<section class="card">${empty('file', "Can't connect right now", XS.error)}</section>` : '<section class="card"><p class="muted" style="text-align:center;padding:30px 0">Loading…</p></section>';
+  const g = ui.exams.sbGuess !== false, D2 = boardData(g), other = tName(), avg = l => (l.length ? l.reduce((s, r) => s + D2.pct(r), 0) / l.length : null);
+  const exIds = [...new Set(XS.scores.map(r => r.exam_id))].filter(id => XL.exams.some(e => e.id === id));
+  if (!exIds.length) return `<section class="card">${empty('trend', 'No scores yet', 'Finish a mock and your score shows up here. Your friend’s finished scores appear next to yours.')}</section>`;
+  const cell = r => (r ? `<b>${D2.val(r)}</b> / ${r.q_total}<span class="muted"> · ${Math.round(D2.pct(r))}%</span>` : '<span class="muted">–</span>');
+  let w = 0, l = 0, t = 0;
+  const rows = exIds.map(id => {
+    const e = XL.exams.find(x => x.id === id), a = D2.bm[id], b = D2.bt[id]; let res = '<span class="muted">–</span>';
+    if (a && b) { const d = D2.pct(a) - D2.pct(b); if (Math.abs(d) < 0.05) { t++; res = '<span class="pill">Tie</span>'; } else if (d > 0) { w++; res = '<span class="pill ok">You lead</span>'; } else { l++; res = `<span class="pill warn">${esc(other)} leads</span>`; } }
+    return `<tr><td>${esc(e.title)}</td><td class="num">${cell(a)}</td><td class="num">${cell(b)}</td><td>${res}</td></tr>`;
+  }).join('');
+  const am = avg(Object.values(D2.bm)), at = avg(Object.values(D2.bt));
+  const kpi = (lab, v, sub) => `<div class="card kpi"><p class="kpi-label">${lab}</p><p class="kpi-value">${v}</p><p class="kpi-sub">${sub}</p></div>`;
+  const bestOf = m => { const v = Object.values(m); return v.length ? Math.round(Math.max(...v.map(D2.pct))) + '%' : '–'; };
+  const lead = w + l + t ? (w > l ? `You are ahead ${w}–${l}` : l > w ? `${esc(other)} is ahead ${l}–${w}` : `Level at ${w}–${l}`) : 'No shared mocks yet';
+  const chart = D2.seqM.length + D2.seqT.length >= 2 && (D2.seqM.length ? 1 : 0) + (D2.seqT.length ? 1 : 0) ? lineChart([{ name: 'You', color: 'var(--accent)', pts: D2.seqM.map(D2.pct) }, { name: other, color: '#e07a00', pts: D2.seqT.map(D2.pct) }].filter(x => x.pts.length)) : '';
+  return `<section class="card x-board-top"><div><p class="eyebrow">Head to head</p><h2 class="x-lead">${lead}</h2><p class="muted">Compared on each person's best attempt per mock, as a percentage of the marks available.</p></div>
+      <label class="switch-row"><span>Include guesses</span><input type="checkbox" data-act="sbGuess" ${g ? 'checked' : ''}><i class="switch"></i></label></section>
+    <section class="grid g4 x-kpi2">${kpi('Mocks finished', `${Object.keys(D2.bm).length} · ${Object.keys(D2.bt).length}`, `You · ${esc(other)}`)}${kpi('Average', `${am == null ? '–' : Math.round(am) + '%'} · ${at == null ? '–' : Math.round(at) + '%'}`, 'You · ' + esc(other))}${kpi('Best', `${bestOf(D2.bm)} · ${bestOf(D2.bt)}`, 'You · ' + esc(other))}${kpi('Attempts', `${D2.mine.length} · ${D2.theirs.length}`, 'including retakes')}</section>
+    <section class="card"><table class="imp-table x-board"><thead><tr><th>Mock</th><th class="num">You</th><th class="num">${esc(other)}</th><th></th></tr></thead><tbody>${rows}</tbody></table></section>
+    ${chart ? `<section class="card"><h2 class="section-title" style="margin-bottom:6px">Score trend</h2><p class="muted" style="margin-bottom:6px">Percent correct at each finished mock, oldest to newest.</p>${chart}</section>` : ''}`;
+}
+
+/* ---------- insights: only from your own finished mocks ---------- */
+function insightsHTML() {
+  if (!XS.ins) return XS.error ? `<section class="card">${empty('file', "Can't connect right now", XS.error)}</section>` : '<section class="card"><p class="muted" style="text-align:center;padding:30px 0">Working it out…</p></section>';
+  const I = XS.ins;
+  if (!I.count) return `<section class="card">${empty('sparkle', 'Nothing to analyse yet', 'Finish a mock and your strengths, weak topics and timing show up here. They get sharper with every mock.')}</section>`;
+  const tips = insightTips(I), pc = x => Math.round(x * 100) + '%';
+  const secRows = I.sections.slice().sort((a, b) => a.acc - b.acc).map(x => `<tr><td>${esc(x.name)}</td><td class="num">${x.att}/${x.n}</td><td class="num">${pc(x.acc)}</td><td class="num">${fmtMin(x.avgT)}</td><td class="num muted">${fmtMin(x.avgBudget)}</td></tr>`).join('');
+  const weak = I.topics.filter(t => t.n >= 3).slice(0, 8);
+  return `<section class="card"><h2 class="section-title" style="margin-bottom:10px">What to work on</h2><ul class="x-tips">${tips.map(t => `<li>${esc(t)}</li>`).join('') || '<li>Keep sitting mocks; advice appears once there is enough to go on.</li>'}</ul><p class="muted" style="margin-top:10px">From ${I.count} finished mock${I.count > 1 ? 's' : ''}.</p></section>
+    <section class="card"><h2 class="section-title" style="margin-bottom:6px">By section</h2><table class="imp-table"><thead><tr><th>Section</th><th class="num">Attempted</th><th class="num">Accuracy</th><th class="num">Avg time</th><th class="num">Budget</th></tr></thead><tbody>${secRows}</tbody></table></section>
+    ${weak.length ? `<section class="card"><h2 class="section-title" style="margin-bottom:6px">Weakest topics</h2><p class="muted" style="margin-bottom:10px">Topics with at least 3 questions across your mocks, lowest accuracy first.</p><table class="imp-table"><thead><tr><th>Topic</th><th class="num">Right</th><th class="num">Accuracy</th></tr></thead><tbody>${weak.map(t => `<tr><td>${esc(t.topic)}<span class="tag" style="margin-left:8px">${esc(t.sec)}</span></td><td class="num">${t.ok} / ${t.n}</td><td class="num">${pc(t.acc)}</td></tr>`).join('')}</tbody></table></section>` : ''}
+    ${I.sinks.length ? `<section class="card"><h2 class="section-title" style="margin-bottom:6px">Time sinks</h2><p class="muted" style="margin-bottom:10px">Wrong answers that took far longer than the budget.</p><table class="imp-table"><tbody>${I.sinks.map(x => `<tr><td>${esc(x.exam)} · ${esc(x.sec)} Q${x.n}</td><td class="num">${fmtMin(x.t)}</td></tr>`).join('')}</tbody></table></section>` : ''}
+    ${I.trend.length > 1 ? `<section class="card"><h2 class="section-title" style="margin-bottom:6px">Your trend</h2>${lineChart([{ name: 'You', color: 'var(--accent)', pts: I.trend.map(t => t.pct) }])}</section>` : ''}`;
+}
+
+let xLibTimer = 0;
+AFTER.mocks = function () {
+  xTabLoad(true);
+  if (!xLibTimer) xLibTimer = setInterval(() => { if (ui.route === 'mocks' && !document.hidden && !document.querySelector('.sheet')) xTabLoad(true); }, 20000);   // a friend's new report shows up by itself
+};   // always refresh when you open the page, so a mock your friend just added shows up
 /* Home page cards: filled in once your attempts are loaded */
 AFTER.home = async function () {
   await xLibLoad();
@@ -172,13 +314,13 @@ AFTER.home = async function () {
 async function xLibLoad(force) {
   if (XL.loading || (!force && XL.loaded && Date.now() - XL.at < 15000)) return;
   XL.loading = true;
-  try { const r = await XB.library(); XL.exams = r.exams; XL.attempts = r.attempts; XL.loaded = true; XL.error = ''; XL.at = Date.now(); }
+  try { const r = await XB.library(); XL.exams = r.exams; XL.attempts = r.attempts; XL.reports = r.reports || []; XL.loaded = true; XL.error = ''; XL.at = Date.now(); }
   catch (e) {
     if (e && e.kind === 'auth') { XL.loading = false; return tFail(e); }
     XL.error = e && e.status === 404 ? 'setup' : "Can't reach your database right now.";
   }
   XL.loading = false;
-  const el = $('#exam-lib'); if (el && ui.route === 'mocks') el.innerHTML = libHTML();
+  mocksDraw();
 }
 function myAttempts(examId) {
   const list = XL.attempts.filter(a => a.exam_id === examId);
@@ -209,15 +351,54 @@ function examCard(e) {
       ${mine ? `<button class="icon-btn" data-act="examMenu" data-id="${e.id}" aria-label="More">${ico('more', 20)}</button>` : ''}</header>
     <p class="exam-meta">${e.q_count} questions · ${e.duration_min} min${pat ? ' · ' + pat.label : ' · Custom'} · added by ${mine ? 'you' : esc(tName())}</p>
     <div class="tags">${secs}</div>
-    <div class="exam-actions">${main}${status}</div></article>`;
+    <div class="exam-actions">${main}${status}${XL.reports.filter(r => r.exam_id === e.id).length ? `<button class="btn warn-btn" data-act="examReports" data-id="${e.id}">${ico('flag', 16)}Reported (${XL.reports.filter(r => r.exam_id === e.id).length})</button>` : ''}</div></article>`;
 }
 ACT.examMenu = el => {
   const e = XL.exams.find(x => String(x.id) === el.dataset.id); if (!e) return;
   tMenu(e.title, [{ label: 'Delete this mock for both of us', icon: 'trash', danger: true, fn: () => confirmBox({
     title: 'Delete this mock?', text: `${e.title}, all its questions and every attempt on it (yours and ${tName()}'s) will be removed. This cannot be undone.`, action: 'Delete',
-    onConfirm: async () => { try { await XB.remove(e.id); XL.exams = XL.exams.filter(x => x.id !== e.id); const l = $('#exam-lib'); if (l) l.innerHTML = libHTML(); toast('Mock deleted'); } catch (err) { tFail(err, "Couldn't delete it."); } }
+    onConfirm: async () => { try { await XB.remove(e.id); XL.exams = XL.exams.filter(x => x.id !== e.id); mocksDraw(); XS.scores = null; XS.ins = null; toast('Mock deleted'); } catch (err) { tFail(err, "Couldn't delete it."); } }
   }) }]);
 };
+
+/* ---------- fixing reported questions ---------- */
+const FIX_NAMES = { set_answer: 'changed the answer', drop: 'removed the question', all_correct: 'gave everyone the mark', restore: 'put the question back', dismiss: 'dismissed the report' };
+const whoName = u => (u === meId() || u === 'demo' ? 'You' : tName());
+ACT.examReports = el => {
+  const examId = Number(el.dataset.id), e = XL.exams.find(x => x.id === examId); if (!e) return;
+  const sh = openSheet({ title: `Reported questions · ${e.title}`, wide: true, html: '<div id="x-rep-body"><p class="muted" style="text-align:center;padding:24px 0">Loading…</p></div>' });
+  repFill(sh, examId);
+};
+async function repFill(sh, examId) {
+  const box = $('#x-rep-body', sh.el); if (!box) return;
+  let d; try { d = await XB.reports(examId); } catch (err) { box.innerHTML = `<p class="muted">Couldn't load the reports.</p>`; return; }
+  const optH = (o, im) => { const m = /^img:(\d+)$/.exec(o); return m && im[m[1]] ? `<img src="${im[m[1]]}" alt="Option figure">` : esc(o); };
+  const byQ = {}; d.reports.forEach(r => { (byQ[r.question_id] = byQ[r.question_id] || []).push(r); });
+  const items = d.qs.filter(q => byQ[q.id]).map(q => `<article class="fx" data-q="${q.id}"><header class="rv-head"><b>${esc(q.sec)} · Q${q.n}</b>${q.status !== 'ok' ? `<span class="pill">${q.status === 'dropped' ? 'Removed from scoring' : 'Everyone gets the mark'}</span>` : ''}</header>
+      ${q.stem ? `<p class="x-stem fx-stem">${esc(q.stem)}</p>` : ''}${q.image_id && d.im[q.image_id] ? `<img class="x-fig" src="${d.im[q.image_id]}" alt="Figure">` : ''}
+      <div class="rv-opts">${q.options.map((o, i) => `<div class="rv-opt ${q.answer === i ? 'correct' : ''}"><span class="x-letter">${LETTERS[i]}</span><span class="x-otext">${optH(o, d.im)}</span>${q.answer === i ? '<em class="ok">Current answer</em>' : ''}</div>`).join('')}</div>
+      ${q.solution ? `<details class="rv-sol"><summary>Book solution</summary><p>${esc(q.solution)}</p></details>` : ''}
+      <ul class="fx-reports">${byQ[q.id].map(r => `<li><b>${esc(whoName(r.user_id))}</b>: ${esc((REPORT_REASONS.find(x => x[0] === r.reason) || [0, r.reason])[1])}${r.suggested != null ? ` · thinks it is <b>${LETTERS[r.suggested]}</b>` : ''}${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : ''}</li>`).join('')}</ul>
+      <div class="fx-actions"><span class="muted">Set the answer to</span>${q.options.map((o, i) => `<button class="btn sm" data-fx="set_answer" data-i="${i}" ${q.answer === i ? 'disabled' : ''}>${LETTERS[i]}</button>`).join('')}</div>
+      <div class="fx-actions"><button class="btn sm" data-fx="all_correct">Everyone gets the mark</button><button class="btn sm" data-fx="drop">Remove the question</button><button class="btn sm" data-fx="dismiss">Answer is fine, dismiss</button></div></article>`).join('');
+  const qn = id => { const q = d.qs.find(x => x.id === id); return q ? `${q.sec} Q${q.n}` : 'a question'; };
+  const log = d.fixes.length ? `<h3 class="x-h3">Recent fixes</h3><ul class="fx-log">${d.fixes.map(f => `<li><span>${esc(whoName(f.user_id))} ${FIX_NAMES[f.action]} on ${esc(qn(f.question_id))}${f.action === 'set_answer' ? ` (${LETTERS[f.old_answer]} → ${LETTERS[f.new_answer]})` : ''}</span>${f.action === 'dismiss' ? '' : `<button class="btn sm" data-undo="${f.id}">Undo</button>`}</li>`).join('')}</ul>` : '';
+  box.innerHTML = `${items || '<p class="muted" style="text-align:center;padding:20px 0">No open reports. Nothing to fix.</p>'}${log}`;
+  const run = async (qid, action, ans) => {
+    $$('button', box).forEach(b => { b.disabled = true; });
+    try { await XB.fix(qid, action, ans); toast("Fixed. Everyone's scores are updated."); XS.scores = null; XS.ins = null; xLibLoad(true); await repFill(sh, examId); }
+    catch (err) { toast((err && err.message) || "Couldn't save that fix. Try again.", 'error'); repFill(sh, examId); }
+  };
+  $$('[data-fx]', box).forEach(b => b.addEventListener('click', () => {
+    const qid = Number(b.closest('.fx').dataset.q), a = b.dataset.fx;
+    if (a === 'drop' || a === 'all_correct') return confirmBox({ title: a === 'drop' ? 'Remove this question?' : 'Give everyone the mark?', text: a === 'drop' ? 'It will not count for anyone, and the total drops by one. You can undo this from the fix list.' : 'Everyone gets this mark, right or wrong. You can undo this from the fix list.', action: 'Yes', onConfirm: () => run(qid, a) });
+    run(qid, a, b.dataset.i);
+  }));
+  $$('[data-undo]', box).forEach(b => b.addEventListener('click', () => {
+    const f = d.fixes.find(x => x.id === Number(b.dataset.undo)); if (!f) return;
+    if (f.action === 'set_answer') run(f.question_id, 'set_answer', f.old_answer); else run(f.question_id, 'restore');
+  }));
+}
 
 /* ---------- importing a pack ---------- */
 ACT.examImport = () => {
@@ -552,8 +733,9 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- reporting a question ---------- */
-ACT.xReport = () => {
-  const q = xQ(), pos = X.secOf[X.order[X.cur]];
+ACT.xReport = () => reportQuestion(xQ());
+function reportQuestion(q) {
+  const pos = X.secOf[X.qs.indexOf(q)];
   const s = openSheet({
     title: `Report question ${pos.k + 1}`,
     html: `<p class="sheet-note">Tell us what looks wrong. It is saved and can be corrected later, and your marks are adjusted when it is.</p>
@@ -611,25 +793,81 @@ async function xSubmit(auto) {
   if (auto) toast("Time's up. Your exam was submitted");
 }
 
-/* ---------- result (percentile, solutions and insights come in the next stages) ---------- */
+/* ---------- result: score, estimated percentile, review with solutions, focus areas ---------- */
+X_TAB_DEFAULT = 'overview';
+function xTopics(g) {
+  const m = {};
+  X.qs.forEach((q, i) => {
+    if (q.status === 'dropped' || !q.topic) return;
+    const r = X.resp[q.id] || {}, ans = r.a != null, free = q.status === 'all_correct', right = free || (ans && r.a === q.answer);
+    const t = m[q.topic] || (m[q.topic] = { topic: q.topic, sec: q.sec, n: 0, att: 0, ok: 0, time: 0 });
+    t.n++; t.time += Number(r.t) || 0;
+    if (ans) t.att++;
+    if (right && (g || !r.g)) t.ok++;
+  });
+  return Object.values(m).map(t => Object.assign(t, { acc: t.n ? t.ok / t.n : 0 })).sort((a, b) => a.acc - b.acc || b.n - a.n);
+}
 function resultHTML() {
-  const S = scoreAttempt(X.qs, X.resp), g = X.withGuess;
+  const S = scoreAttempt(X.qs, X.resp), g = X.withGuess, tab = X.tab || X_TAB_DEFAULT;
   const big = g ? S.raw : S.conf, wrong = S.wrong;
   const used = Math.max(0, Math.min(X.att.submitted_at ? new Date(X.att.submitted_at).getTime() : X.endsAt, X.endsAt) - new Date(X.att.started_at).getTime()) / 1000;
   const hit = S.guessed ? Math.round(S.guessCorrect / S.guessed * 100) : null;
+  const est = estPercentile(X.exam.pattern, big, S.total);
   const tile = (l, v, sub = '') => `<div class="card kpi"><p class="kpi-label">${l}</p><p class="kpi-value">${v}</p><p class="kpi-sub">${sub}</p></div>`;
-  const rows = X.secs.map(s => {
-    const t = S.sections[s.code] || blankTally(), sc = g ? t.raw : t.conf;
-    return `<tr><td>${esc(s.name)}</td><td class="num"><b>${sc}</b> / ${t.total}</td><td class="num">${t.attempted}</td><td class="num">${t.attempted ? Math.round((g ? t.correct : t.conf) / t.attempted * 100) + '%' : '–'}</td><td class="num">${t.guessed || ''}</td><td class="num">${fmtMin(t.time)}</td></tr>`;
-  }).join('');
-  return `<div class="x-result"><div class="page">
-    <header class="page-head"><div><p class="eyebrow">Result</p><h1 class="display" style="font-size:clamp(28px,5vw,44px)">${esc(X.exam.title)}</h1></div><div class="head-actions"><a class="btn" href="#/mocks">Back to mocks</a></div></header>
+  const head = `<header class="page-head"><div><p class="eyebrow">Result</p><h1 class="display" style="font-size:clamp(28px,5vw,44px)">${esc(X.exam.title)}</h1></div><div class="head-actions"><a class="btn" href="#/mocks">Back to mocks</a></div></header>
     <section class="card x-score"><div class="x-bigscore"><b>${big}</b><span>out of ${S.total}</span></div>
-      <div class="x-score-side"><p class="muted">${g ? 'Counting every answer, guesses included' : 'Counting only answers you did not mark as a guess'}</p>
+      <div class="x-score-side">
+      ${est ? `<p class="x-pct"><small>Estimated percentile${est.provisional ? ' (provisional)' : ''}</small><b>${fmtPct(est.lo)} – ${fmtPct(est.hi)}</b></p><p class="muted x-pct-note">${esc(est.note)}</p>` : '<p class="muted">Percentile is shown for full-length 200 or 150 question mocks only.</p>'}
       <label class="switch-row"><span>Include my guesses</span><input type="checkbox" data-act="xToggleGuess" ${g ? 'checked' : ''}><i class="switch"></i></label>
       <p class="x-both"><span>With guesses <b>${S.raw}</b></span><span>Without <b>${S.conf}</b></span></p></div></section>
-    <section class="grid g4">${tile('Attempted', `${S.attempted}`, `${S.skipped} skipped`)}${tile('Correct', `${g ? S.correct : S.conf}`, `${wrong} wrong`)}${tile('Guesses', `${S.guessed}`, hit == null ? 'none marked' : `${hit}% were right`)}${tile('Time used', fmtMin(used), `of ${X.exam.duration_min} min`)}</section>
+    <div class="toolbar"><div class="seg">${[['overview', 'Overview'], ['review', 'Review answers']].map(([id, l]) => `<button class="seg-btn ${tab === id ? 'active' : ''}" data-act="xResTab" data-v="${id}">${l}</button>`).join('')}</div></div>`;
+  let body;
+  if (tab === 'review') body = reviewHTML();
+  else {
+    const rows = X.secs.map(s => {
+      const t = S.sections[s.code] || blankTally(), sc = g ? t.raw : t.conf;
+      return `<tr><td>${esc(s.name)}</td><td class="num"><b>${sc}</b> / ${t.total}</td><td class="num">${t.attempted}</td><td class="num">${t.attempted ? Math.round((g ? t.correct : t.conf) / t.attempted * 100) + '%' : '–'}</td><td class="num">${t.guessed || ''}</td><td class="num">${fmtMin(t.time)}</td></tr>`;
+    }).join('');
+    const topics = xTopics(g), weak = topics.filter(t => t.n >= 2 && t.acc < 0.6).slice(0, 6);
+    body = `<section class="grid g4">${tile('Attempted', `${S.attempted}`, `${S.skipped} skipped`)}${tile('Correct', `${g ? S.correct : S.conf}`, `${wrong} wrong`)}${tile('Guesses', `${S.guessed}`, hit == null ? 'none marked' : `${hit}% were right`)}${tile('Time used', fmtMin(used), `of ${X.exam.duration_min} min`)}</section>
     <section class="card"><table class="imp-table x-sec-table"><thead><tr><th>Section</th><th class="num">Score</th><th class="num">Attempted</th><th class="num">Accuracy</th><th class="num">Guesses</th><th class="num">Time</th></tr></thead><tbody>${rows}</tbody></table></section>
-  </div></div>`;
+    ${topics.length ? `<section class="card"><h2 class="section-title" style="margin-bottom:6px">Where to focus</h2>
+      <p class="muted" style="margin-bottom:10px">${weak.length ? 'Topics where you got under 60% right, weakest first.' : 'No weak topic stands out in this mock.'}</p>
+      <table class="imp-table"><thead><tr><th>Topic</th><th class="num">Right</th><th class="num">Accuracy</th><th class="num">Time</th></tr></thead><tbody>${(weak.length ? weak : topics.slice(0, 5)).map(t => `<tr><td>${esc(t.topic)}<span class="tag" style="margin-left:8px">${esc(t.sec)}</span></td><td class="num">${t.ok} / ${t.n}</td><td class="num">${Math.round(t.acc * 100)}%</td><td class="num">${fmtMin(t.time)}</td></tr>`).join('')}</tbody></table></section>` : ''}`;
+  }
+  return `<div class="x-result"><div class="page">${head}${body}</div></div>`;
 }
-ACT.xToggleGuess = el => { X.withGuess = el.checked; const r = $('#exam-root'); if (r) { const y = window.scrollY; r.innerHTML = resultHTML(); window.scrollTo(0, y); } };
+ACT.xToggleGuess = el => { X.withGuess = el.checked; xResRedraw(); };
+ACT.xResTab = el => { X.tab = el.dataset.v; xResRedraw(); };
+ACT.xResFilter = el => { X.rf = el.dataset.v; xResRedraw(true); };
+function xResRedraw(top) { const r = $('#exam-root'); if (r) { const y = window.scrollY; r.innerHTML = resultHTML(); window.scrollTo(0, top ? y : y); } }
+
+function reviewHTML() {
+  const f = X.rf || 'all';
+  const items = [];
+  X.order.forEach(qi => {
+    const q = X.qs[qi], r = X.resp[q.id] || {}, ans = r.a != null, free = q.status === 'all_correct';
+    const right = free || (ans && r.a === q.answer);
+    const kind = q.status === 'dropped' ? 'dropped' : !ans && !free ? 'skipped' : right ? 'right' : 'wrong';
+    const keep = { all: true, wrong: kind === 'wrong', skipped: kind === 'skipped', guessed: !!(ans && r.g), marked: !!r.m, right: kind === 'right' }[f];
+    if (keep) items.push({ q, qi, r, kind, ans });
+  });
+  const filters = [['all', 'All'], ['wrong', 'Wrong'], ['skipped', 'Skipped'], ['guessed', 'Guessed'], ['marked', 'Marked'], ['right', 'Right']];
+  return `<div class="toolbar"><div class="seg">${filters.map(([id, l]) => `<button class="seg-btn ${f === id ? 'active' : ''}" data-act="xResFilter" data-v="${id}">${l}</button>`).join('')}</div></div>
+    ${items.length ? items.map(reviewItem).join('') : '<section class="card"><p class="muted" style="text-align:center;padding:24px 0">Nothing here.</p></section>'}`;
+}
+function reviewItem(it) {
+  const { q, qi, r, kind } = it, pos = X.secOf[qi], sec = X.secs[pos.si], p = q.passage_id ? X.pass[q.passage_id] : null;
+  const badge = { right: '<span class="pill ok">Correct</span>', wrong: '<span class="pill bad">Wrong</span>', skipped: '<span class="pill">Not answered</span>', dropped: '<span class="pill">Removed from scoring</span>' }[kind];
+  const opts = q.options.map((o, i) => {
+    const mine = r.a === i, correct = q.answer === i;
+    return `<div class="rv-opt ${correct ? 'correct' : ''} ${mine && !correct ? 'mine-wrong' : ''}"><span class="x-letter">${LETTERS[i]}</span><span class="x-otext">${optHTML(o)}</span>${mine ? '<em>Your answer</em>' : ''}${correct ? '<em class="ok">Correct answer</em>' : ''}</div>`;
+  }).join('');
+  return `<article class="card rv"><header class="rv-head"><b>${esc(sec.name)} · Q${pos.k + 1}</b>${badge}${r.g ? '<span class="pill warn">Guess</span>' : ''}${r.m ? '<span class="pill accent">Marked</span>' : ''}<span class="muted">${fmtMin(r.t || 0)}</span><span class="grow"></span>
+      <button class="btn sm" data-act="xReportRv" data-q="${qi}">${ico('flag', 15)}Report</button></header>
+    ${p ? `<div class="x-passage rv-pass"><p class="x-ptitle">Passage</p>${p.body ? `<p>${esc(p.body)}</p>` : ''}${p.image_id && X.imgs[p.image_id] ? `<img class="x-fig" src="${X.imgs[p.image_id]}" alt="">` : ''}</div>` : ''}
+    ${q.stem ? `<p class="x-stem">${esc(q.stem)}</p>` : ''}${q.image_id && X.imgs[q.image_id] ? `<img class="x-fig" src="${X.imgs[q.image_id]}" alt="Figure">` : ''}
+    <div class="rv-opts">${opts}</div>
+    ${q.solution ? `<details class="rv-sol"><summary>Solution</summary><p>${esc(q.solution)}</p></details>` : ''}</article>`;
+}
+ACT.xReportRv = el => reportQuestion(X.qs[Number(el.dataset.q)]);
