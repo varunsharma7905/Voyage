@@ -163,7 +163,107 @@ function paletteCounts(qs, resp) {
 const fmtClock = sec => { sec = Math.max(0, Math.round(sec)); return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec % 3600 / 60))}:${pad(sec % 60)}`; };
 const fmtMin = sec => { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}m ${pad(s)}s` : `${s}s`; };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { EXAM_SECTIONS, EXAM_PATTERNS, validatePack, qState, scoreAttempt, paletteCounts, fmtClock, fmtMin, normSec, buildInsights, insightTips };
+
+/* ---------- practice tests: a mixed set built from chapter packs (or any exams already in the bank) ---------- */
+const PRACTICE_RATE = { LR: 0.75, AR: 0.5, QA: 1.05, VA: 0.6 };   // minutes per question, close to the real CET pace (150 min for 200)
+const PRACTICE_PACES = [[1, 'Exam pace'], [1.25, 'Relaxed, 25% extra'], [1.5, 'Learning, 50% extra']];
+function practiceMinutes(counts, pace) {
+  let m = 0;
+  Object.keys(counts).forEach(c => { m += counts[c] * (PRACTICE_RATE[c] || 0.8); });
+  m *= Number(pace) > 0 ? Number(pace) : 1;
+  return Math.min(300, Math.max(5, Math.ceil(m / 5) * 5));
+}
+/* "2, 6, 9-11" -> { nums: Set{2,6,9,10,11}, bad: [] } */
+function parseNumList(text) {
+  const nums = new Set(), bad = [];
+  String(text == null ? '' : text).replace(/\s*[-–]\s*/g, '-').split(/[\s,;]+/).filter(Boolean).forEach(t => {
+    const m = /^(\d{1,3})(?:-(\d{1,3}))?$/.exec(t);
+    if (!m) { bad.push(t); return; }
+    const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+    if (b < a || b - a > 400) { bad.push(t); return; }
+    for (let i = a; i <= b; i++) nums.add(i);
+  });
+  return { nums, bad };
+}
+/* One stored exam (as the database returns it) turned into a source the builder can pick from.
+   Questions that were removed or made free in the Reported sheet are left out. A passage and all its questions stay together. */
+function practiceSource(data, si) {
+  const im = {}, ps = {};
+  (data.im || []).forEach(i => { im[i.id] = i.data; });
+  (data.ps || []).forEach(p => { ps[p.id] = p; });
+  const live = (data.qs || []).filter(q => !q.status || q.status === 'ok').slice().sort((a, b) => a.n - b.n);
+  const units = [], byPass = {};
+  live.forEach(q => {
+    if (q.passage_id && ps[q.passage_id]) {
+      const u = byPass[q.passage_id] || (byPass[q.passage_id] = (units.push({ si, qs: [], must: false }), units[units.length - 1]));
+      u.qs.push(q);
+    } else units.push({ si, qs: [q], must: false });
+  });
+  return { si, title: data.exam.title, im, ps, units, have: new Set(live.map(q => q.n)), must: new Set() };
+}
+/* Picks the questions and builds a normal mock pack (pattern "custom") that validatePack and the importer accept.
+   Must-include questions go in first, then the rest is filled one chapter at a time so every chapter is represented evenly. */
+function buildPractice(sources, opts) {
+  opts = opts || {};
+  const rng = opts.rng || Math.random, count = Math.max(1, Math.min(400, Math.floor(opts.count) || 60));
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  const missing = [], chosen = [], taken = sources.map(() => 0), mustN = sources.map(() => 0);
+  let total = 0;
+  sources.forEach((s, i) => {
+    const miss = [...(s.must || [])].filter(n => !s.have.has(n)).sort((a, b) => a - b);
+    if (miss.length) missing.push({ title: s.title, nums: miss });
+    s.units.forEach(u => {
+      u.si = i;
+      u.must = u.qs.some(q => s.must && s.must.has(q.n));
+      if (u.must) { chosen.push(u); taken[i] += u.qs.length; mustN[i] += u.qs.length; total += u.qs.length; }
+    });
+  });
+  const mustTotal = total;
+  const pools = sources.map(s => shuffle(s.units.filter(u => !u.must)));
+  for (let go = true; go && total < count;) {
+    go = false;
+    sources.map((_, i) => i).sort((a, b) => taken[a] - taken[b]).forEach(i => {
+      if (total >= count) return;
+      const k = pools[i].findIndex(u => total + u.qs.length <= count);
+      if (k < 0) return;
+      const u = pools[i].splice(k, 1)[0];
+      chosen.push(u); taken[i] += u.qs.length; total += u.qs.length; go = true;
+    });
+  }
+  const rank = c => { const i = ['LR', 'AR', 'QA', 'VA'].indexOf(c); return i < 0 ? 9 : i; };
+  const bySec = {};
+  chosen.forEach(u => { const c = u.qs[0].sec; (bySec[c] = bySec[c] || []).push(u); });
+  const codes = Object.keys(bySec).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const images = {}, passages = {}, questions = [], counts = {};
+  let n = 0;
+  codes.forEach(c => shuffle(bySec[c]).forEach(u => {
+    const s = sources[u.si];
+    const fig = id => { const k = 'f' + u.si + '_' + id; if (!images[k] && s.im[id]) images[k] = s.im[id]; return k; };
+    u.qs.forEach(q => {
+      let ps = '';
+      if (q.passage_id) {
+        const p = s.ps[q.passage_id], k = 'p' + u.si + '_' + q.passage_id;
+        if (!passages[k]) passages[k] = { sec: q.sec, text: String(p.body || ''), img: p.image_id ? fig(p.image_id) : undefined };
+        ps = k;
+      }
+      const o = (q.options || []).map(x => { const m = /^img:(\d+)$/.exec(x); return m ? 'img:' + fig(Number(m[1])) : x; });
+      questions.push({
+        n: ++n, sec: q.sec, topic: q.topic || s.title, ps, q: q.stem || '', img: q.image_id ? fig(q.image_id) : '', o, a: LETTERS[q.answer],
+        sol: ((q.solution ? q.solution + '\n' : '') + '[' + s.title + ' · Q' + q.n + ']').slice(0, 9000)
+      });
+      counts[q.sec] = (counts[q.sec] || 0) + 1;
+    });
+  }));
+  const minutes = practiceMinutes(counts, opts.pace);
+  const names = sources.map(s => s.title).join('; ');
+  const pack = {
+    voyage_mock: 1, title: String(opts.title || 'Practice test').slice(0, 120), source: ('Practice from: ' + names).slice(0, 200),
+    pattern: 'custom', duration: minutes, sections: codes.map(c => ({ code: c, name: EXAM_SECTIONS[c] || c, count: counts[c] })), images, passages, questions
+  };
+  return { pack, report: { total, requested: count, mustTotal, over: mustTotal > count, short: total < count, missing, minutes, counts, perSource: sources.map((s, i) => ({ title: s.title, n: taken[i], must: mustN[i], available: s.have.size })) } };
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { PRACTICE_RATE, PRACTICE_PACES, practiceMinutes, parseNumList, practiceSource, buildPractice, EXAM_SECTIONS, EXAM_PATTERNS, validatePack, qState, scoreAttempt, paletteCounts, fmtClock, fmtMin, normSec, buildInsights, insightTips };
 
 /* Insights across all of one person's finished mocks.
    items: [{ attempt: {id, exam_id, resp, started_at, submitted_at, q_total, score_raw, score_conf}, exam: {title, duration_min, sections}, qs: [{id, sec, topic, answer, status}] }]  */

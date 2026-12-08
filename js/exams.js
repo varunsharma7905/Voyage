@@ -208,7 +208,7 @@ VIEWS.mocks = function () {
   const t = ui.exams.tab || 'exams';
   return `<div class="page">
     <header class="page-head"><div><p class="eyebrow">Practice exams</p><h1 class="display">Mocks</h1></div>
-      <div class="head-actions"><button class="btn primary" data-act="examImport">${ico('upload', 18)}Import a mock</button></div></header>
+      <div class="head-actions"><button class="btn" data-act="examPractice">${ico('sparkle', 18)}Practice test</button><button class="btn primary" data-act="examImport">${ico('upload', 18)}Import a mock</button></div></header>
     <div class="toolbar"><div class="seg">${MTABS.map(([id, l]) => `<button class="seg-btn ${t === id ? 'active' : ''}" data-act="mocksTab" data-v="${id}">${l}</button>`).join('')}</div></div>
     <div id="exam-lib">${mocksBody()}</div></div>`;
 };
@@ -447,6 +447,85 @@ function examPreview(pack) {
     }
   });
 }
+
+
+/* ---------- practice test maker: mixes questions from chapters (or mocks) already in the bank ---------- */
+ACT.examPractice = () => {
+  if (!XL.exams.length) return toast('Import a chapter or a mock first. Then you can build practice tests from it.', 'error');
+  const mem = ls.get('voyage.practice') || {}, mustMem = mem.must || {};
+  const sh = openSheet({
+    title: 'Build a practice test', wide: true,
+    html: `<p class="sheet-note">Tick the chapters to practise from. For each one, list the question numbers you struggled with. They are always included, and the rest is filled in evenly from all the chapters you tick. Passages stay whole.</p>
+      <div class="pr-list">${XL.exams.map(e => `<div class="pr-row" data-id="${e.id}" data-title="${esc(e.title)}"><label class="pr-pick"><input type="checkbox"><span><b>${esc(e.title)}</b><small>${e.q_count} questions</small></span></label><input class="pr-must" placeholder="Must include, e.g. 2, 6, 9-11" autocomplete="off" value="${esc(mustMem[e.title] || '')}" hidden></div>`).join('')}</div>
+      <div class="form pr-opts">
+        <label class="field half"><span>Number of questions</span><input id="pr-count" type="number" inputmode="numeric" min="5" max="200" value="${Number(mem.count) || 60}"></label>
+        <label class="field half"><span>Time allowed</span><select id="pr-pace">${PRACTICE_PACES.map(([v, l]) => `<option value="${v}" ${Number(mem.pace || 1.25) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Name (optional)</span><input id="pr-title" maxlength="100" placeholder="Practice, ${esc(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))}" autocomplete="off"></label>
+      </div>
+      <div id="pr-out"></div>
+      <div class="form-actions" style="display:flex"><button class="btn" data-no>Cancel</button><button class="btn primary" data-prev>Preview</button></div>`
+  });
+  const out = $('#pr-out', sh.el), prev = $('[data-prev]', sh.el);
+  $('[data-no]', sh.el).addEventListener('click', sh.close);
+  $$('.pr-row', sh.el).forEach(r => {
+    const cb = $('input[type=checkbox]', r), must = $('.pr-must', r);
+    cb.addEventListener('change', () => { must.hidden = !cb.checked; r.classList.toggle('on', cb.checked); if (cb.checked) must.focus(); out.innerHTML = ''; });
+  });
+  let loaded = null;
+  const say = (m, bad) => { out.innerHTML = `<p class="imp-progress ${bad ? 'bad' : ''}">${esc(m)}</p>`; };
+  const settings = () => {
+    const rows = $$('.pr-row', sh.el).filter(r => $('input[type=checkbox]', r).checked);
+    return { rows, count: Math.round(Number($('#pr-count', sh.el).value)), pace: Number($('#pr-pace', sh.el).value) || 1, title: $('#pr-title', sh.el).value.trim() };
+  };
+  const draw = () => {
+    const S = settings(), sources = loaded.sources;
+    const res = buildPractice(sources, { count: S.count, pace: S.pace, title: S.title || `Practice, ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} (${sources.length} chapter${sources.length > 1 ? 's' : ''})` });
+    const v = validatePack(res.pack), R = res.report, warn = [];
+    loaded.bad.forEach(b => warn.push(`${b.title}: "${b.tokens.join(', ')}" is not a question number or range, so it was ignored.`));
+    R.missing.forEach(m => warn.push(`${m.title} has no question ${m.nums.join(', ')} (or it was removed from scoring), so ${m.nums.length > 1 ? 'they were' : 'it was'} skipped.`));
+    if (R.over) warn.push(`You asked for ${R.mustTotal} must-include questions but only ${R.requested} in total, so the test has ${R.total}.`);
+    else if (R.short) warn.push(`Only ${R.total} questions are available from the chapters you ticked, so the test has ${R.total}, not ${R.requested}.`);
+    const secTags = Object.keys(R.counts).map(c => `<span class="tag">${esc(c)} ${R.counts[c]}</span>`).join('');
+    out.innerHTML = `<div class="imp-head"><p class="imp-facts"><b>${R.total}</b> questions · <b>${R.minutes}</b> min · ${sources.length} chapter${sources.length > 1 ? 's' : ''}</p><div class="tags">${secTags}</div></div>
+      <table class="imp-table"><thead><tr><th>Chapter</th><th class="num">In test</th><th class="num">Must</th></tr></thead><tbody>${R.perSource.map(x => `<tr><td>${esc(x.title)}</td><td class="num">${x.n}<span class="muted"> / ${x.available}</span></td><td class="num">${x.must || '–'}</td></tr>`).join('')}</tbody></table>
+      ${v.errors.length ? `<div class="imp-box bad"><b>Can't build this</b><ul>${v.errors.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}
+      ${warn.length ? `<div class="imp-box warn"><b>Worth a look</b><ul>${warn.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}
+      <p class="sheet-note">Like every exam here, this is shared with ${esc(tName())}. Questions you reported as wrong in the original are left out.</p>
+      <div class="form-actions" style="display:flex;gap:10px"><button class="btn" data-shuffle>Shuffle again</button><button class="btn primary" data-make ${v.ok && R.total ? '' : 'disabled'}>Create practice test</button></div>
+      <p class="imp-progress" id="pr-prog" hidden></p>`;
+    $('[data-shuffle]', out).addEventListener('click', draw);
+    out.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $('[data-make]', out).addEventListener('click', async e => {
+      const btn = e.currentTarget, prog = $('#pr-prog', out); btn.disabled = true; prog.hidden = false; prog.classList.remove('bad');
+      try {
+        await XB.import(v.norm, m => { prog.textContent = m; });
+        const must = Object.assign({}, mustMem); loaded.rows.forEach(r => { must[r.dataset.title] = $('.pr-must', r).value.trim(); });
+        ls.set('voyage.practice', { must, count: S.count, pace: S.pace });
+        sh.close(); toast('Practice test ready'); XL.at = 0; await xLibLoad(true);
+      } catch (err) {
+        if (err && err.kind === 'auth') { sh.close(); return tFail(err); }
+        btn.disabled = false; prog.textContent = (err && err.message) || 'That failed and nothing was saved. Try again.'; prog.classList.add('bad');
+      }
+    });
+  };
+  prev.addEventListener('click', async () => {
+    const S = settings();
+    if (!S.rows.length) return say('Tick at least one chapter.', true);
+    if (!(S.count >= 5 && S.count <= 200)) return say('Choose between 5 and 200 questions.', true);
+    prev.disabled = true; say('Loading the chapters…');
+    try {
+      const data = await Promise.all(S.rows.map(r => XB.load(Number(r.dataset.id))));
+      const bad = [];
+      const sources = data.map((d, i) => { const src = practiceSource(d, i), m = parseNumList($('.pr-must', S.rows[i]).value); src.must = m.nums; if (m.bad.length) bad.push({ title: src.title, tokens: m.bad }); return src; });
+      loaded = { sources, rows: S.rows, bad };
+      draw();
+    } catch (err) {
+      if (err && err.kind === 'auth') { sh.close(); return tFail(err); }
+      say((err && err.message) || "Couldn't load those chapters. Try again.", true);
+    }
+    prev.disabled = false;
+  });
+};
 
 /* ================================================================
    Exam runtime
