@@ -745,3 +745,15 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
 .x-chart { width: 100%; height: auto; max-height: 260px; display: block; }
 .x-tips { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 16px; line-height: 1.5; }
 .x-kpi2 .kpi-value { font-size: clamp(22px, 3.2vw, 30px); white-space: nowrap; }
+
+/* practice test maker */
+.pr-list { display: flex; flex-direction: column; gap: 8px; max-height: 38vh; overflow: auto; margin: 4px 0 14px; padding: 2px; }
+.pr-row { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.pr-row.on { border-color: var(--accent); background: var(--accent-soft); }
+.pr-pick { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.pr-pick input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.pr-pick b { display: block; font-weight: 600; }
+.pr-pick small { color: var(--muted); font-size: 13px; }
+.pr-must { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface, var(--bg)); }
+.pr-opts { margin-bottom: 12px; }
+#pr-out { margin-bottom: 8px; }
