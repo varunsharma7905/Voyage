@@ -6,6 +6,8 @@ Plain HTML, CSS and JavaScript with no build step. Data lives in Supabase (Postg
 
 **Setup:** see [SETUP.md](SETUP.md).
 
+**Motion:** all animation lives in `js/fx.js` and the last section of `styles.css`. It switches itself off for anyone who has asked their device for reduced motion. The faint drifting glow behind the page is the `body::before` rule at the top of that section; delete it if you want a flat background.
+
 ## Security in one minute
 - `config.js` holds the Supabase **anon** key. It is public by design and only works for people who are signed in; every table is locked by row-level security. Never put the `service_role` key anywhere in this repo.
 - Sign-ups are switched off in Supabase, so only people you add can log in.
