@@ -14,3 +14,5 @@ Plain HTML, CSS and JavaScript with no build step. Data lives in Supabase (Postg
 - `_headers` sets a strict Content-Security-Policy and other browser protections on Cloudflare Pages.
 - Chat is private to the two people in it. Posts and meetings are shared between everyone who has a login.
 - `.github/workflows/keep-supabase-awake.yml` stops the free Supabase project from pausing.
+
+**Glass and the welcome screen:** the glass tokens (`--glass-bg`, `--glass-brd`, `--field`, ...) sit at the top of the "Glass" section in `styles.css`; change them and every surface follows. The signed-out hero is `js/welcome.js` plus the "Welcome" section of the same file. It is plain JS and CSS on purpose: the site has no build step and its content-security policy only allows local fonts and images.
