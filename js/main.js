@@ -85,16 +85,14 @@ async function loadAll() {
 
 /* ---------- sign in / out ---------- */
 function showLogin(message = '') {
-  $('#app').innerHTML = `<div class="login"><form class="login-card" id="login-form">${BRAND_MARK}<h1>Voyage</h1><p>Sign in to open your space.</p>
-    <input type="email" id="email" name="email" placeholder="Email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Email" required>
-    <input type="password" id="pass" name="password" placeholder="Password" autocomplete="current-password" aria-label="Password" required>
-    <div class="login-err" id="login-err" role="alert">${esc(message)}</div><button class="btn primary" type="submit">Sign in</button></form></div>`;
+  showWelcome(false);
   const email = $('#email'), pass = $('#pass');
   email.value = ls.get('voyage.email', '') || '';
-  (email.value ? pass : email).focus();
+  $('#login-err').textContent = message;
+  if (message) wlLogin(true);
   $('#login-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const btn = $('button', e.target); btn.disabled = true; btn.textContent = 'Signing in…';
+    const btn = $('button[type="submit"]', e.target); btn.disabled = true; btn.textContent = 'Signing in…';
     const res = await sbSignIn(email.value.trim(), pass.value);
     if (res.ok) {
       ls.set('voyage.email', email.value.trim());
@@ -108,7 +106,7 @@ function showLogin(message = '') {
     }
     btn.disabled = false; btn.textContent = 'Sign in';
     $('#login-err').textContent = res.message || 'Something went wrong. Try again.';
-    const card = $('.login-card'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    const card = $('.wl-sign'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
     pass.select();
   });
 }
@@ -142,6 +140,7 @@ async function boot() {
   if (!booted) { window.addEventListener('hashchange', route); booted = true; }
   if (DEMO) {
     const res = await api('load'); applyData(res);
+    if (!location.hash || location.hash === '#/') return showWelcome(true);
     return start();
   }
   ls.del('voyage.auth');                          // left over from the Google Sheets version
