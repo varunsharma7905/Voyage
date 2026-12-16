@@ -116,7 +116,7 @@ function fcActions(c) {
 }
 ACT.fcFlip = (el, e) => {
   if (e && e.target.closest('[data-act="fcSpeak"]')) return;
-  const card = $('#fc-card'); if (!card) return;
+  const card = $('#fc-card'); if (!card || fc.busy) return;
   fc.flipped = !fc.flipped;
   card.classList.toggle('flipped', fc.flipped);
   $('#fc-actions').innerHTML = fcActions(fc.queue[fc.i]);
@@ -127,7 +127,7 @@ ACT.fcSpeak = (el, e) => {
 };
 ACT.fcGrade = el => gradeCard(el.dataset.g);
 function gradeCard(g) {
-  const c = fc.queue[fc.i]; if (!c || !fc.flipped) return;
+  const c = fc.queue[fc.i]; if (!c || !fc.flipped || fc.busy) return;
   let box = effBox(c);
   if (g === 'again') box = 1; else box = Math.min(5, box + (g === 'easy' ? 2 : 1));
   const next = g === 'again' ? todayISO() : addDays(todayISO(), BOX_DAYS[box]);
@@ -136,7 +136,8 @@ function gradeCard(g) {
   fc.counts[g]++;
   if (g === 'again') fc.queue.push(c); else fc.seen.add(c.id);
   fc.i++;
-  renderCard();
+  const stage = $('.fc-stage', fc.el);
+  if (window.fx && stage) { fc.busy = true; fx.cardExit(stage, g).then(() => { fc.busy = false; if (fc.el) renderCard(); }); } else renderCard();
 }
 function renderDone() {
   const n = fc.counts.good + fc.counts.easy + fc.counts.again;

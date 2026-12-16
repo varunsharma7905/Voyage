@@ -55,8 +55,8 @@ const ICONS = {
   sparkle: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/>',
   more: '<circle cx="5.5" cy="12" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="18.5" cy="12" r="1.1"/>'
 };
-const ico = (n, s = 20) => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
-const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--bg)" stroke-opacity=".28" stroke-width="3"/><path d="M16 8.5a7.5 7.5 0 1 1-7.1 9.9" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="round"/></svg>`;
+const ico = (n, s = 20) => `<svg class="ico ico-${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><circle cx="16" cy="16" r="7.5" fill="none" stroke="var(--bg)" stroke-opacity=".28" stroke-width="3"/><path d="M16 8.5a7.5 7.5 0 1 1-7.1 9.9" fill="none" stroke="var(--bg)" stroke-width="3" stroke-linecap="round" pathLength="1"/></svg>`;
 
 /* ---------- state ---------- */
 const KEY = { cet: 'chapter', vocab: 'word', jobs: 'company', contacts: 'name', bucket: 'title' };
@@ -338,29 +338,53 @@ function ring({ pct, size = 120, stroke = 10, label = '', sub = '', cls = 'lg' }
   const cx = size / 2;
   return `<div class="ring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><circle class="ring-bg" cx="${cx}" cy="${cx}" r="${r}" stroke-width="${stroke}"/><circle class="ring-fg" cx="${cx}" cy="${cx}" r="${r}" stroke-width="${stroke}" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-target="${c * (1 - p / 100)}" style="opacity:${p > 0 ? 1 : 0}" transform="rotate(-90 ${cx} ${cx})"/></svg><div class="ring-label ${cls}">${label}${sub ? `<small>${sub}</small>` : ''}</div></div>`;
 }
-function animateRings() {
+const FXPREV = { ring: {}, count: {} };      // last drawn values, so a refresh rolls from the old number instead of from zero
+const prefersReduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animateRings(keep) {
+  if (!keep) FXPREV.ring = {};
+  $$('.ring-fg').forEach((e, i) => {
+    const k = ui.route + ':' + i, prev = FXPREV.ring[k], target = e.dataset.target;
+    FXPREV.ring[k] = target;
+    if (keep && prev !== undefined) { e.style.transition = 'none'; e.style.strokeDashoffset = prev; void e.getBoundingClientRect(); e.style.transition = ''; }
+  });
   requestAnimationFrame(() => requestAnimationFrame(() => $$('.ring-fg').forEach(e => { e.style.strokeDashoffset = e.dataset.target; })));
 }
-function animateCounts() {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $$('[data-count]').forEach(el => {
-    const to = Number(el.dataset.count), dec = Number(el.dataset.dec || 0);
-    if (reduce || !isFinite(to)) { el.textContent = to.toFixed(dec); return; }
-    const t0 = performance.now(), dur = 900;
+function animateCounts(keep) {
+  if (!keep) FXPREV.count = {};
+  const reduce = prefersReduced();
+  $$('[data-count]').forEach((el, i) => {
+    const to = Number(el.dataset.count), dec = Number(el.dataset.dec || 0), k = ui.route + ':' + i;
+    const from = keep && FXPREV.count[k] !== undefined ? FXPREV.count[k] : 0;
+    FXPREV.count[k] = to;
+    if (!isFinite(to)) return;
+    if (reduce || from === to) { el.textContent = to.toFixed(dec); return; }
+    el.textContent = from.toFixed(dec);
+    const t0 = performance.now(), dur = keep ? 650 : 1100;
     const step = now => {
-      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 4);
-      el.textContent = (to * e).toFixed(dec);
-      if (k < 1) requestAnimationFrame(step);
+      const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 4);
+      el.textContent = (from + (to - from) * e).toFixed(dec);
+      if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   });
 }
-function burst(x, y) {
-  for (let i = 0; i < 16; i++) {
-    const p = document.createElement('i'); p.className = 'confetti';
-    const a = Math.random() * Math.PI * 2, d = 50 + Math.random() * 80;
-    p.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 30}px;--rot:${Math.random() * 360}deg;background:${i % 3 ? 'var(--accent)' : i % 2 ? 'var(--text)' : 'var(--faint)'}`;
-    document.body.appendChild(p); setTimeout(() => p.remove(), 900);
+/* confetti with a little physics: launched upward in a cone, pulled down by gravity, spinning as it falls */
+function burst(x, y, n = 26) {
+  if (prefersReduced()) return;
+  const colors = ['var(--accent)', 'var(--ok)', '#ff9f0a', 'var(--text)', '#bf5af2'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i'), w = 5 + Math.random() * 5, round = Math.random() < .35;
+    p.className = 'confetti';
+    p.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${round ? w : w * .45}px;border-radius:${round ? '50%' : '2px'};background:${colors[i % colors.length]}`;
+    document.body.appendChild(p);
+    const a = -Math.PI / 2 + (Math.random() - .5) * Math.PI * 1.15, v = 150 + Math.random() * 230, g = 640;
+    const vx = Math.cos(a) * v, vy = Math.sin(a) * v, T = .9 + Math.random() * .6, spin = (Math.random() - .5) * 900, steps = 14;
+    const frames = [];
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps * T;
+      frames.push({ transform: `translate(${vx * t}px, ${vy * t + .5 * g * t * t}px) rotate(${spin * k / steps}deg)`, opacity: k > steps - 4 ? (steps - k) / 4 : 1 });
+    }
+    p.animate(frames, { duration: T * 1000, easing: 'linear', fill: 'forwards' }).onfinish = () => p.remove();
   }
 }
 const empty = (icon, title, text, action = '') => `<div class="empty">${ico(icon, 40)}<h3>${esc(title)}</h3><p>${esc(text)}</p>${action}</div>`;
@@ -398,7 +422,7 @@ function fieldHTML(f, v) {
   if (f.type === 'switch') return `<label class="switch-row"><span>${esc(f.label)}</span><input type="checkbox" name="${f.name}" ${val ? 'checked' : ''}><i class="switch"></i></label>`;
   if (f.type === 'combo') return `<label class="${cls}"><span>${esc(f.label)}</span><input type="text" name="${f.name}" value="${esc(val)}" placeholder="${ph}" list="dl-${f.name}" autocomplete="off" maxlength="40"><datalist id="dl-${f.name}">${(f.options || []).map(o => `<option value="${esc(o)}"></option>`).join('')}</datalist></label>`;
   const extra = f.type === 'number' ? 'inputmode="decimal" step="any"' : f.type === 'url' ? 'inputmode="url" autocapitalize="off" autocorrect="off"' : '';
-  return `<label class="${cls}"><span>${esc(f.label)}${f.required ? '' : ''}</span><input type="${f.type || 'text'}" name="${f.name}" value="${esc(val)}" placeholder="${ph}" ${extra} ${f.type === 'text' || !f.type ? 'autocomplete="off"' : ''}></label>`;
+  return `<label class="${cls}"><span>${esc(f.label)}</span><input type="${f.type || 'text'}" name="${f.name}" value="${esc(val)}" placeholder="${ph}" ${extra} ${f.type === 'text' || !f.type ? 'autocomplete="off"' : ''}></label>`;
 }
 function openForm({ title, note = '', fields, values = {}, submitLabel = 'Save', onSubmit, onDelete, deleteLabel = 'Delete' }) {
   const sheet = openSheet({

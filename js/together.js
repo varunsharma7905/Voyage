@@ -678,7 +678,7 @@ ACT.postDone = (el, e) => {
   const p = tFindPost(el.dataset.id); if (!p) return;
   const done = !p.done, patch = { done };
   if (done && p.target > 0 && p.progress < p.target) patch.progress = p.target;
-  if (done) { burst(e.clientX, e.clientY); toast('Nice work'); }
+  if (done) { burst(e.clientX, e.clientY); toast('Goal reached'); }
   tPatchPost(p, patch);
 };
 

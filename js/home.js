@@ -64,7 +64,7 @@ VIEWS.home = function () {
 
     <section class="grid g2">
       <div class="card tile"><h2>Up next</h2><p class="muted small">${hasPrio ? 'Highest priority first' : 'The next chapters on your list'}</p>
-        <div class="up-list">${next.length ? next.map(r => `<button class="row" data-act="toggleChapter" data-id="${r.id}" style="padding-left:0;padding-right:0"><span class="check">${ico('check', 14)}</span><span class="row-main"><span class="row-title">${esc(r.chapter)}</span><span class="row-sub">${esc(subjectOf(r))}</span></span>${prioOf(r) ? `<span class="pill prio-pill p-${prioOf(r).toLowerCase()}">${prioOf(r)}</span>` : ''}</button>`).join('') : '<p class="muted" style="margin-top:10px">Every chapter is done. Nice.</p>'}</div></div>
+        <div class="up-list">${next.length ? next.map(r => `<button class="row" data-act="toggleChapter" data-id="${r.id}" style="padding-left:0;padding-right:0"><span class="check">${ico('check', 14)}</span><span class="row-main"><span class="row-title">${esc(r.chapter)}</span><span class="row-sub">${esc(subjectOf(r))}</span></span>${prioOf(r) ? `<span class="pill prio-pill p-${prioOf(r).toLowerCase()}">${prioOf(r)}</span>` : ''}</button>`).join('') : '<p class="muted" style="margin-top:10px">Every chapter is done.</p>'}</div></div>
       <div class="card tile" style="display:flex;flex-direction:column"><h2>Vocabulary</h2><p class="muted small">${v.due.length ? 'Cards waiting for you today' : 'Nothing due right now'}</p>
         <p class="kpi-value" style="font-size:64px;margin:18px 0 18px"><span data-count="${v.due.length}">0</span></p>
         <div style="margin-top:auto"><button class="btn primary" data-act="startReview" ${v.due.length ? '' : 'disabled'}>Start review</button></div></div>

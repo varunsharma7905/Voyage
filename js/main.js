@@ -14,6 +14,7 @@ function renderShell() {
     </aside>
     <main><div id="view"></div></main>
     <nav class="tabbar" aria-label="Main">${NAV.map(([id, label, icon]) => `<button class="tab-btn" data-nav="${id}" data-act="navTo" data-to="${id}">${ico(icon, 24)}<span>${label === 'Companies' ? 'Jobs' : label}</span>${id === 'together' ? '<i class="nav-badge" data-badge="together" hidden></i>' : ''}</button>`).join('')}</nav>`;
+  if (window.fx) fx.shell();
 }
 ACT.navTo = el => { if (location.hash === '#/' + el.dataset.to) renderView(); else location.hash = '#/' + el.dataset.to; };
 
@@ -28,13 +29,15 @@ function renderView(keepScroll) {
   else window.scrollTo(0, y);
   const navKey = ui.route === 'exam' || ui.route === 'result' ? 'mocks' : ui.route;
   $$('[data-nav]').forEach(b => b.classList.toggle('active', b.dataset.nav === navKey));
-  animateRings(); animateCounts();
+  animateRings(keepScroll); animateCounts(keepScroll);
   if (AFTER[ui.route]) AFTER[ui.route]();
   if (typeof tBadge === 'function') tBadge();
+  if (window.fx) fx.after(!keepScroll);
 }
 function route() {
-  const m = location.hash.match(/^#\/(\w+)(?:\/(\w+))?/) || [], r = m[1];
+  const m = location.hash.match(/^#\/(\w+)(?:\/(\w+))?/) || [], r = m[1], from = ui.route;
   ui.route = VIEWS[r] ? r : 'home';
+  if (window.fx && from !== ui.route) fx.routeStart();
   ui.arg = m[2] || '';
   if (typeof xLeave === 'function' && ui.route !== 'exam') xLeave();
   if (typeof xSyncMode === 'function') xSyncMode();
@@ -105,6 +108,7 @@ function showLogin(message = '') {
     }
     btn.disabled = false; btn.textContent = 'Sign in';
     $('#login-err').textContent = res.message || 'Something went wrong. Try again.';
+    const card = $('.login-card'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
     pass.select();
   });
 }
@@ -148,7 +152,7 @@ async function boot() {
     applyData(cached); start(); loadAll();        // show what we had last time instantly, refresh behind it
     return;
   }
-  $('#app').innerHTML = '<div class="login"><div class="login-card"><p style="margin:0">Opening your space…</p></div></div>';
+  $('#app').innerHTML = `<div class="login"><div class="login-card boot">${BRAND_MARK}<p>Opening your space…</p></div></div>`;
   const out = await loadAll();
   if (out.ok) return start();
   if (!out.handled) showRetry(out.message);
